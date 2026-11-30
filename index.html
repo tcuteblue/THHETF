@@ -170,15 +170,16 @@ html {
         <!-- ETF 多帳號登入：密碼僅送往既有共用 GAS，前端不寫入 localStorage。 -->
         <div x-show="showAccountManager" x-cloak class="fixed inset-0 z-[250] flex items-center justify-center bg-slate-950/60 p-3 sm:p-5">
             <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 sm:p-7 shadow-2xl">
-                <div class="mb-5 flex items-center justify-between gap-3">
+                <div class="mb-5 flex items-start justify-between gap-3">
                     <div class="flex min-w-0 items-center gap-3">
                         <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-700"><i class="fa-solid fa-users text-xl"></i></div>
                         <div class="min-w-0 flex-1">
                             <h2 class="text-2xl font-black text-slate-900">帳號管理</h2>
-                            <p class="mt-1 truncate text-sm leading-relaxed text-slate-500" x-show="currentAccountId">目前帳號：<strong class="text-slate-700" x-text="currentAccountName"></strong></p>
+                            <p class="mt-1 truncate text-sm leading-relaxed text-slate-500" x-show="currentAccountId">目前登入帳號：<strong class="text-slate-700" x-text="primaryAccountName || currentAccountName"></strong></p>
                             <p class="mt-1 text-sm leading-relaxed text-slate-500" x-show="!currentAccountId">請選擇要進行的帳號操作。</p>
                         </div>
                     </div>
+                    <button @click="closeAccountManager()" :disabled="accountManagerBusy || observerSwitchBusy || !currentAccountId || savedAccountRestorePending" title="關閉帳號管理並返回程式" aria-label="關閉帳號管理" class="shrink-0 rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"><i class="fa-solid fa-xmark text-xl"></i></button>
                 </div>
 
                 <template x-if="showAccountConflict && accountConflict">
@@ -243,7 +244,7 @@ html {
                             <p class="mt-2 text-sm leading-relaxed text-amber-900">目前裝置沒有這個帳號的本機資料，但登入狀態仍有效。網路或雲端暫時無法讀取時，不需要重新輸入密碼；可以在恢復連線後再次下載。</p>
                         </div>
                         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-                            目前帳號：<strong x-text="currentAccountName"></strong>
+                            目前登入帳號：<strong x-text="primaryAccountName || currentAccountName"></strong>
                         </div>
                         <button @click="retrySavedAccountRestore()" :disabled="accountManagerBusy" class="w-full rounded-xl bg-blue-600 px-4 py-3 font-black text-white hover:bg-blue-700 disabled:opacity-50"><i class="fa-solid fa-cloud-arrow-down mr-2"></i>重新下載雲端帳本</button>
                         <button @click="logoutAccount()" :disabled="accountManagerBusy" class="w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 font-bold text-amber-800 hover:bg-amber-100">登出並切換使用者</button>
@@ -257,8 +258,8 @@ html {
                     <template x-if="currentAccountId && accountManagerView === 'overview'">
                         <div class="space-y-3">
                             <div class="rounded-2xl border border-blue-100 bg-blue-50 p-4">
-                                <div class="flex items-center gap-2 text-sm font-bold text-blue-800"><i class="fa-solid fa-circle-check"></i>目前檢視帳號</div>
-                                <div class="mt-1 break-words text-lg font-black text-slate-900" x-text="currentAccountName"></div>
+                                <div class="flex items-center gap-2 text-sm font-bold text-blue-800"><i class="fa-solid fa-circle-check"></i>目前登入帳號</div>
+                                <div class="mt-1 break-words text-lg font-black text-slate-900" x-text="primaryAccountName || currentAccountName"></div>
                                 <p class="mt-1 text-xs leading-relaxed text-blue-800">此裝置會保留登入狀態，下次開啟程式不必重新輸入帳密。</p>
                             </div>
                             <button @click="showAccountManagerScreen('rename')" class="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left hover:bg-slate-50">
@@ -276,7 +277,6 @@ html {
                                 <span class="min-w-0 flex-1"><strong class="block text-sm text-amber-900">切換／載入其他帳號</strong><span class="mt-0.5 block text-xs text-amber-800">登出目前帳號後，可選擇載入或建立其他帳號；原有資料會保留</span></span>
                                 <i class="fa-solid fa-chevron-right text-amber-500"></i>
                             </button>
-                            <button @click="closeAccountManager()" class="w-full rounded-xl px-4 py-2.5 font-bold text-slate-500 hover:bg-slate-100">返回程式</button>
                         </div>
                     </template>
 
@@ -396,6 +396,49 @@ html {
                     <button @click="showObserverAddModal = false" :disabled="observerAccountBusy" class="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 font-bold text-slate-600">取消</button>
                     <button @click="addObserverAccount()" :disabled="observerAccountBusy" class="flex-1 rounded-xl bg-blue-600 px-4 py-3 font-black text-white disabled:opacity-50"><i x-show="observerAccountBusy" class="fa-solid fa-spinner fa-spin mr-1"></i><span x-text="observerAccountBusy ? '驗證中…' : '驗證並加入'"></span></button>
                 </div>
+            </div>
+        </div>
+
+        <!-- 刪除檢視帳號：先選擇帳號，再確認只移除本機檢視授權。 -->
+        <div x-show="showObserverDeleteModal" x-cloak class="fixed inset-0 z-[281] flex items-center justify-center bg-slate-950/60 p-4" x-transition>
+            <div class="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6">
+                <div class="mb-4 flex items-center justify-between gap-3">
+                    <h3 class="text-xl font-black text-slate-900"><i class="fa-solid fa-user-minus mr-2 text-red-600"></i>刪除檢視帳號</h3>
+                    <button @click="closeObserverDeleteModal()" :disabled="observerDeleteBusy" class="rounded-full p-2 text-slate-400 hover:bg-slate-100 disabled:opacity-40" aria-label="關閉刪除檢視帳號"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <template x-if="!observerDeleteConfirming">
+                    <div class="space-y-3">
+                        <p class="text-sm leading-relaxed text-slate-600">請選擇要從這台裝置移除的檢視帳號。這不會刪除雲端帳號或帳本資料。</p>
+                        <label class="block text-sm font-bold text-slate-700">選擇檢視帳號</label>
+                        <select x-model="observerDeleteSelectedId" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-800">
+                            <option value="">請選擇要刪除的檢視帳號</option>
+                            <template x-for="item in observerAccounts" :key="item.id">
+                                <option :value="item.id" x-text="item.name"></option>
+                            </template>
+                        </select>
+                        <div class="flex gap-2 pt-2">
+                            <button @click="closeObserverDeleteModal()" :disabled="observerDeleteBusy" class="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 font-bold text-slate-600">取消</button>
+                            <button @click="beginObserverDeleteConfirmation()" :disabled="!observerDeleteSelectedId || observerDeleteBusy" class="flex-1 rounded-xl bg-red-600 px-4 py-3 font-black text-white disabled:opacity-40">下一步</button>
+                        </div>
+                    </div>
+                </template>
+                <template x-if="observerDeleteConfirming">
+                    <div class="space-y-3">
+                        <div class="rounded-xl border border-red-200 bg-red-50 p-4">
+                            <div class="font-black text-red-900">確定要移除這個檢視帳號？</div>
+                            <div class="mt-2 break-words text-lg font-black text-slate-900" x-text="observerDeleteSelectedName()"></div>
+                            <p class="mt-2 text-sm leading-relaxed text-red-800">只會撤銷這台裝置的檢視授權，並清除本機保存的登入憑證及快取。雲端帳號、交易紀錄與帳本資料都會保留。</p>
+                        </div>
+                        <div x-show="observerDeleteBusy" class="flex items-center justify-center gap-2 rounded-xl bg-slate-50 p-3 text-sm font-bold text-slate-600">
+                            <i class="fa-solid fa-spinner fa-spin"></i><span x-text="observerDeleteMessage || '正在處理，請稍候……'"></span>
+                        </div>
+                        <div x-show="observerDeleteMessage && !observerDeleteBusy" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-800" x-text="observerDeleteMessage"></div>
+                        <div class="flex gap-2 pt-1">
+                            <button @click="observerDeleteConfirming = false" :disabled="observerDeleteBusy" class="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 font-bold text-slate-600 disabled:opacity-40">返回選擇</button>
+                            <button @click="removeObserverAccount(observerDeleteSelectedId)" :disabled="observerDeleteBusy" class="flex-1 rounded-xl bg-red-600 px-4 py-3 font-black text-white disabled:opacity-50"><i x-show="observerDeleteBusy" class="fa-solid fa-spinner fa-spin mr-1"></i><span x-text="observerDeleteBusy ? '處理中…' : '確認刪除'"></span></button>
+                        </div>
+                    </div>
+                </template>
             </div>
         </div>
 
@@ -806,6 +849,12 @@ html {
                     observerAccountMessage: '',
                     observerAccountBusy: false,
                     observerSwitchBusy: false,
+                    showObserverDeleteModal: false,
+                    observerDeleteSelectedId: '',
+                    observerDeleteConfirming: false,
+                    observerDeleteBusy: false,
+                    observerDeleteMessage: '',
+                    accountManagerReturnContext: null,
                     accountNameInput: '',
                     accountRenameInput: '',
                     accountPasswordInput: '',
@@ -1148,15 +1197,50 @@ html {
                             this.showAccountSwitcher = true;
                         }
                     },
-                    openHeaderAccountManager() {
-                        // 檢視其他帳號時，點擊帳號名稱仍提供快速切換；主要帳號則開啟原有帳號管理。
-                        if (this.currentAccountIsObserver) {
-                            this.openAccountSwitcher();
-                            return;
-                        }
+                    async openHeaderAccountManager() {
+                        if (this.accountManagerBusy || this.observerSwitchBusy) return;
                         this.showAccountSwitcher = false;
                         this.showLegacyMigration = false;
                         this.showAccountConflict = false;
+                        if (!this.currentAccountId) {
+                            this.accountManagerReturnContext = null;
+                            this.showAccountManagerScreen('home');
+                            this.showAccountManager = true;
+                            return;
+                        }
+
+                        // 即使目前正在檢視其他帳號，帳號管理仍固定以真正登入的主帳號為操作對象。
+                        if (this.currentAccountIsObserver) {
+                            if (!(await this.prepareCurrentAccountBeforeSwitch())) return;
+                            const primaryId = String(this.primaryAccountId || localStorage.getItem('THH_ETF_PRIMARY_ACCOUNT_ID') || '');
+                            const primaryName = String(this.primaryAccountName || localStorage.getItem('THH_ETF_PRIMARY_ACCOUNT_NAME') || '主要帳號');
+                            const primaryToken = this.getStoredAccountSessionToken(primaryId);
+                            if (!primaryId || !primaryToken) {
+                                this.showMsg('找不到主帳號的裝置登入憑證，請透過帳號管理重新載入主帳號。');
+                                return;
+                            }
+                            const returnContext = {
+                                accountId: String(this.currentAccountId),
+                                accountName: String(this.currentAccountName || ''),
+                                view: this.currentView,
+                                activeETF: this.activeETF,
+                                activeTab: this.activeTab,
+                                scrollY: Number(window.scrollY || 0)
+                            };
+                            this.observerSwitchBusy = true;
+                            try {
+                                await this.loadAccountForViewing({ id: primaryId, name: primaryName }, primaryToken, false);
+                                this.accountManagerReturnContext = returnContext;
+                            } catch (e) {
+                                this.showMsg(`載入主帳號以開啟帳號管理時失敗：${e?.message || e}`);
+                                return;
+                            } finally {
+                                this.observerSwitchBusy = false;
+                            }
+                        } else {
+                            this.accountManagerReturnContext = null;
+                        }
+
                         this.showAccountManagerScreen(this.currentAccountId ? 'overview' : 'home');
                         this.showAccountManager = true;
                     },
@@ -1205,7 +1289,7 @@ html {
                             this.observerAccountPasswordConfirmInput = '';
                             this.observerPasswordSetupPending = false;
                             this.observerAccountMessage = '';
-                            await this.switchToObserverAccount(id, true);
+                            this.showMsg(`✅ 已成功加入檢視帳號：「${String(auth.account.name || name)}」。目前檢視對象維持不變。`);
                         } catch (e) {
                             this.observerAccountMessage = e?.message || '加入檢視帳號失敗。';
                         } finally {
@@ -1307,14 +1391,14 @@ html {
                         this.observerSwitchBusy = true;
                         try {
                             await this.loadAccountForViewing(item, token, true);
-                            this.showMsg(`已切換至「${this.currentAccountName}」，目前為唯讀模式。`);
+                            this.showMsg(`已切換檢視：「${this.currentAccountName}」（唯讀模式）。`);
                             return true;
                         } catch (e) {
                             this.showMsg(`切換檢視帳號失敗：${e?.message || e}`);
                             return false;
                         } finally { this.observerSwitchBusy = false; }
                     },
-                    async switchToPrimaryAccount() {
+                    async switchToPrimaryAccount(showSuccessMessage = true) {
                         if (this.observerSwitchBusy) return false;
                         if (!this.currentAccountIsObserver) { this.showAccountSwitcher = false; return true; }
                         if (!(await this.prepareCurrentAccountBeforeSwitch())) return false;
@@ -1325,10 +1409,10 @@ html {
                         this.observerSwitchBusy = true;
                         try {
                             await this.loadAccountForViewing({ id, name }, token, false);
-                            this.showMsg(`已返回主要帳號「${this.currentAccountName}」。`);
+                            if (showSuccessMessage) this.showMsg(`已切換檢視：主帳號「${this.currentAccountName}」。`);
                             return true;
                         } catch (e) {
-                            this.showMsg(`返回主要帳號失敗：${e?.message || e}`);
+                            this.showMsg(`切換檢視主帳號失敗：${e?.message || e}`);
                             return false;
                         } finally { this.observerSwitchBusy = false; }
                     },
@@ -1358,28 +1442,76 @@ html {
                             this.showMsg(`開啟編輯模式失敗：${e?.message || e}`);
                         } finally { this.observerSwitchBusy = false; }
                     },
+                    openObserverDeleteModal() {
+                        if (!this.isAdvancedMode() || !(this.observerAccounts || []).length || this.observerDeleteBusy) return;
+                        this.showAccountSwitcher = false;
+                        this.observerDeleteSelectedId = '';
+                        this.observerDeleteConfirming = false;
+                        this.observerDeleteMessage = '';
+                        this.showObserverDeleteModal = true;
+                    },
+                    observerDeleteSelectedName() {
+                        const item = (this.observerAccounts || []).find(x => String(x.id) === String(this.observerDeleteSelectedId));
+                        return item ? item.name : '';
+                    },
+                    beginObserverDeleteConfirmation() {
+                        const item = (this.observerAccounts || []).find(x => String(x.id) === String(this.observerDeleteSelectedId));
+                        if (!item) { this.showMsg('請先選擇要刪除的檢視帳號。'); return; }
+                        this.observerDeleteConfirming = true;
+                    },
+                    closeObserverDeleteModal() {
+                        if (this.observerDeleteBusy) return;
+                        this.showObserverDeleteModal = false;
+                        this.observerDeleteSelectedId = '';
+                        this.observerDeleteConfirming = false;
+                        this.observerDeleteMessage = '';
+                    },
                     async removeObserverAccount(accountId) {
                         const item = (this.observerAccounts || []).find(x => String(x.id) === String(accountId));
-                        if (!item) return;
-                        if (!confirm(`確定要從快速切換清單移除「${item.name}」嗎？這只會移除此裝置的觀察授權，不會刪除雲端帳號或帳本。`)) return;
-                        if (this.currentAccountIsObserver && String(this.currentAccountId) === String(accountId)) {
-                            const returned = await this.switchToPrimaryAccount();
-                            if (!returned) return;
-                        }
-                        const token = this.getStoredAccountSessionToken(item.id);
-                        if (token) {
-                            try { await this.accountApi('etf_logout_account', { accountId: item.id, __accountId: item.id, __sessionToken: token }); }
-                            catch (e) { console.warn('撤銷檢視帳號裝置憑證失敗：', e); }
-                        }
+                        if (!item || this.observerDeleteBusy) return;
+                        this.observerDeleteBusy = true;
+                        this.observerDeleteMessage = '正在確認目前資料已保存……';
+                        let serverRevokeWarning = '';
                         try {
-                            localStorage.removeItem(this.getAccountSessionKey(item.id));
-                            localStorage.removeItem(this.getAccountStorageKey(item.id));
-                            localStorage.removeItem(this.getAccountMetaKey(item.id));
-                        } catch (e) {}
-                        this.observerAccounts = this.observerAccounts.filter(x => String(x.id) !== String(accountId));
-                        this.saveObserverAccounts();
-                        this.showAccountSwitcher = false;
-                        this.showMsg(`已移除「${item.name}」的檢視帳號授權。`);
+                            // 若刪除的是目前正在檢視的帳號，先回到主帳號，避免正在使用的畫面被移除。
+                            if (this.currentAccountIsObserver && String(this.currentAccountId) === String(accountId)) {
+                                const returned = await this.switchToPrimaryAccount(false);
+                                if (!returned) throw new Error('尚未完成切回主帳號，未移除檢視授權。');
+                            }
+
+                            this.observerDeleteMessage = '正在撤銷這台裝置的檢視授權，請稍候……';
+                            const token = this.getStoredAccountSessionToken(item.id);
+                            if (token) {
+                                try {
+                                    await this.accountApi('etf_logout_account', { accountId: item.id, __accountId: item.id, __sessionToken: token });
+                                } catch (e) {
+                                    console.warn('撤銷檢視帳號裝置憑證失敗：', e);
+                                    serverRevokeWarning = '；雲端撤銷授權未能確認，請在網路恢復後重新加入並確認登入狀態';
+                                }
+                            }
+
+                            this.observerDeleteMessage = '正在清除本機授權與快取，請稍候……';
+                            try {
+                                localStorage.removeItem(this.getAccountSessionKey(item.id));
+                                localStorage.removeItem(this.getAccountStorageKey(item.id));
+                                localStorage.removeItem(this.getAccountMetaKey(item.id));
+                            } catch (e) {
+                                throw new Error('本機資料清理失敗：' + (e?.message || e));
+                            }
+                            this.observerAccounts = (this.observerAccounts || []).filter(x => String(x.id) !== String(accountId));
+                            this.saveObserverAccounts();
+                            this.showAccountSwitcher = false;
+                            this.showObserverDeleteModal = false;
+                            this.observerDeleteSelectedId = '';
+                            this.observerDeleteConfirming = false;
+                            this.observerDeleteMessage = '';
+                            this.showMsg(`✅ 已從本機移除「${item.name}」的檢視帳號${serverRevokeWarning}。雲端帳號及帳本資料未刪除。`);
+                        } catch (e) {
+                            this.observerDeleteMessage = e?.message || '移除檢視帳號失敗。';
+                            this.showMsg(`移除檢視帳號失敗：${this.observerDeleteMessage}`);
+                        } finally {
+                            this.observerDeleteBusy = false;
+                        }
                     },
 
                     getAccountStorageKey(accountId = this.currentAccountId) {
@@ -2157,12 +2289,15 @@ html {
                         try {
                             const result = await this.accountApi('etf_rename_account', { accountId: this.currentAccountId, newName: name });
                             this.currentAccountName = result.account.name;
-                            localStorage.setItem('THH_ETF_ACTIVE_ACCOUNT_NAME', this.currentAccountName);
+                            if (String(this.currentAccountId) === String(this.primaryAccountId)) {
+                                this.setPrimaryAccount(result.account);
+                                localStorage.setItem('THH_ETF_ACTIVE_ACCOUNT_NAME', this.currentAccountName);
+                            }
                             this.writeAccountMeta({ accountName: this.currentAccountName });
                             this.accountRenameInput = '';
                             this.accountMessage = '';
-                            this.showAccountManager = false;
-                            this.showMsg('✅ 帳號名稱已更新。內部 ID 與原有資料保持不變。');
+                            this.accountManagerView = 'overview';
+                            this.showMsg('✅ 主帳號名稱已更新。內部 ID 與原有資料保持不變。');
                         } catch (e) { this.accountMessage = `修改名稱失敗：${e.message}`; }
                         finally { this.accountManagerBusy = false; }
                     },
@@ -2192,6 +2327,7 @@ html {
                         this.cloudBackupTimer = null;
                         this.cloudBackupRetryTimer = null;
                         this.clearActiveAccountSession(true);
+                        this.accountManagerReturnContext = null;
                         this.etfs = {};
                         this.homePrices = {};
                         this.currentView = 'home';
@@ -2234,8 +2370,38 @@ html {
                             this.accountManagerBusy = false;
                         }
                     },
-                    closeAccountManager() {
-                        if (!this.currentAccountId || this.savedAccountRestorePending) return;
+                    async closeAccountManager() {
+                        if (!this.currentAccountId || this.savedAccountRestorePending || this.accountManagerBusy || this.observerSwitchBusy) return;
+                        const returnContext = this.accountManagerReturnContext;
+                        if (returnContext) {
+                            // 帳號管理期間操作的是主帳號；關閉前先保存主帳號，再回到原本的檢視帳號。
+                            if (!(await this.prepareCurrentAccountBeforeSwitch())) return;
+                            const token = this.getStoredAccountSessionToken(returnContext.accountId);
+                            if (!token) {
+                                this.showMsg('原本檢視帳號的裝置授權已不存在，無法自動返回；請重新加入該檢視帳號。');
+                                return;
+                            }
+                            this.observerSwitchBusy = true;
+                            try {
+                                await this.loadAccountForViewing({ id: returnContext.accountId, name: returnContext.accountName }, token, true);
+                                this.accountManagerReturnContext = null;
+                                if (returnContext.view === 'detail' && returnContext.activeETF && this.etfs[returnContext.activeETF]) {
+                                    this.goToDetail(returnContext.activeETF);
+                                    this.activeTab = returnContext.activeTab || 'dashboard';
+                                }
+                                this.showAccountManager = false;
+                                this.showAccountConflict = false;
+                                this.showLegacyMigration = false;
+                                this.accountManagerView = 'overview';
+                                this.accountMessage = '';
+                                requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, Number(returnContext.scrollY) || 0), behavior: 'auto' }));
+                            } catch (e) {
+                                this.showMsg(`返回原本檢視帳號失敗：${e?.message || e}`);
+                            } finally {
+                                this.observerSwitchBusy = false;
+                            }
+                            return;
+                        }
                         this.showAccountManager = false;
                         this.showAccountConflict = false;
                         this.showLegacyMigration = false;
@@ -5625,13 +5791,13 @@ html {
                     <div class="flex-1 min-w-0">
                         <p class="text-base font-medium text-slate-500">跨 ETF 總資產管理與策略評估</p>
                         <div class="mt-3 flex w-full items-center justify-between gap-2 text-sm font-bold text-slate-600">
-                            <button @click="openHeaderAccountManager()" class="inline-flex min-w-0 max-w-[58%] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-left hover:border-blue-300 hover:bg-blue-50" :title="currentAccountIsObserver ? '開啟檢視帳號選單' : '開啟帳號管理／切換'">
-                                <i class="fa-solid fa-user-circle shrink-0 text-blue-600"></i><span class="shrink-0">帳號：</span><span class="min-w-0 truncate" x-text="currentAccountName || '尚未選擇'"></span><i class="fa-solid fa-chevron-down ml-1 shrink-0 text-[10px] text-slate-400"></i>
+                            <button @click="openHeaderAccountManager()" class="inline-flex min-w-0 max-w-[58%] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-left hover:border-blue-300 hover:bg-blue-50" :title="'開啟帳號管理（主帳號）'">
+                                <i class="fa-solid fa-user-circle shrink-0 text-blue-600"></i><span class="shrink-0">帳號：</span><span class="min-w-0 truncate" x-text="primaryAccountName || currentAccountName || '尚未選擇'"></span>
                             </button>
                             <div x-show="advancedModeEnabled && currentAccountId" x-cloak class="relative shrink-0">
                     <button @click="openAccountSwitcher('home')" :disabled="observerSwitchBusy" class="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 shadow-sm hover:bg-indigo-50 disabled:opacity-60 whitespace-nowrap">
                         <i class="fa-solid fa-user-group text-indigo-600"></i>
-                        <span>檢視帳號</span>
+                        <span x-text="currentAccountIsObserver ? '檢視：' + currentAccountName : '檢視：主帳號'"></span>
                         <span x-show="currentAccountIsObserver" x-cloak class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px]" x-text="observerEditMode ? '編輯中' : '唯讀'"></span>
                         <i class="fa-solid fa-chevron-down text-xs"></i>
                     </button>
@@ -5647,11 +5813,11 @@ html {
                                     <span class="min-w-0 truncate"><i class="fa-regular fa-user mr-2 text-indigo-500"></i><span x-text="item.name"></span></span>
                                     <span x-show="currentAccountIsObserver && currentAccountId === item.id" class="shrink-0 rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-700">目前檢視</span>
                                 </button>
-                                <button @click.stop="removeObserverAccount(item.id)" title="移除此檢視帳號" class="shrink-0 rounded-lg px-2 py-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><i class="fa-solid fa-xmark"></i></button>
                             </div>
                         </template>
                         <div class="my-2 border-t border-slate-100"></div>
                         <button @click="openObserverAddModal()" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-plus-circle"></i>加入檢視帳號</button>
+                        <button x-show="observerAccounts.length > 0" @click="openObserverDeleteModal()" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold text-red-700 hover:bg-red-50"><i class="fa-solid fa-user-minus"></i>刪除檢視帳號</button>
                         <button x-show="currentAccountIsObserver" @click="toggleObserverEditMode()" :disabled="observerSwitchBusy" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-amber-50 disabled:opacity-50" :class="observerEditMode ? 'text-amber-700' : 'text-slate-700'">
                             <i class="fa-solid" :class="observerEditMode ? 'fa-lock' : 'fa-pen-to-square'"></i>
                             <span x-text="observerEditMode ? '恢復唯讀模式' : '開啟編輯模式'"></span>
@@ -5931,7 +6097,7 @@ html {
                     <div x-show="advancedModeEnabled && currentAccountId" x-cloak class="relative shrink-0">
                     <button @click="openAccountSwitcher('detail')" :disabled="observerSwitchBusy" class="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 shadow-sm hover:bg-indigo-50 disabled:opacity-60 whitespace-nowrap">
                         <i class="fa-solid fa-user-group text-indigo-600"></i>
-                        <span>檢視帳號</span>
+                        <span x-text="currentAccountIsObserver ? '檢視：' + currentAccountName : '檢視：主帳號'"></span>
                         <span x-show="currentAccountIsObserver" x-cloak class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px]" x-text="observerEditMode ? '編輯中' : '唯讀'"></span>
                         <i class="fa-solid fa-chevron-down text-xs"></i>
                     </button>
@@ -5947,11 +6113,11 @@ html {
                                     <span class="min-w-0 truncate"><i class="fa-regular fa-user mr-2 text-indigo-500"></i><span x-text="item.name"></span></span>
                                     <span x-show="currentAccountIsObserver && currentAccountId === item.id" class="shrink-0 rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-700">目前檢視</span>
                                 </button>
-                                <button @click.stop="removeObserverAccount(item.id)" title="移除此檢視帳號" class="shrink-0 rounded-lg px-2 py-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><i class="fa-solid fa-xmark"></i></button>
                             </div>
                         </template>
                         <div class="my-2 border-t border-slate-100"></div>
                         <button @click="openObserverAddModal()" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-plus-circle"></i>加入檢視帳號</button>
+                        <button x-show="observerAccounts.length > 0" @click="openObserverDeleteModal()" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold text-red-700 hover:bg-red-50"><i class="fa-solid fa-user-minus"></i>刪除檢視帳號</button>
                         <button x-show="currentAccountIsObserver" @click="toggleObserverEditMode()" :disabled="observerSwitchBusy" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-amber-50 disabled:opacity-50" :class="observerEditMode ? 'text-amber-700' : 'text-slate-700'">
                             <i class="fa-solid" :class="observerEditMode ? 'fa-lock' : 'fa-pen-to-square'"></i>
                             <span x-text="observerEditMode ? '恢復唯讀模式' : '開啟編輯模式'"></span>
