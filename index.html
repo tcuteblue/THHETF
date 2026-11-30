@@ -257,7 +257,7 @@ html {
                     <template x-if="currentAccountId && accountManagerView === 'overview'">
                         <div class="space-y-3">
                             <div class="rounded-2xl border border-blue-100 bg-blue-50 p-4">
-                                <div class="flex items-center gap-2 text-sm font-bold text-blue-800"><i class="fa-solid fa-circle-check"></i>目前已載入帳號</div>
+                                <div class="flex items-center gap-2 text-sm font-bold text-blue-800"><i class="fa-solid fa-circle-check"></i>目前檢視帳號</div>
                                 <div class="mt-1 break-words text-lg font-black text-slate-900" x-text="currentAccountName"></div>
                                 <p class="mt-1 text-xs leading-relaxed text-blue-800">此裝置會保留登入狀態，下次開啟程式不必重新輸入帳密。</p>
                             </div>
@@ -375,46 +375,11 @@ html {
             </div>
         </div>
 
-        <!-- 進階模式：多帳號快速檢視入口，切換時不登出目前主要帳號。 -->
-        <div x-show="advancedModeEnabled && currentAccountId" x-cloak class="relative z-[160] mb-2 flex justify-end">
-            <div class="relative">
-                <button @click="openAccountSwitcher()" :disabled="observerSwitchBusy" class="inline-flex max-w-[80vw] items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 shadow-sm hover:bg-indigo-50 disabled:opacity-60">
-                    <i class="fa-solid fa-user-group text-indigo-600"></i>
-                    <span class="max-w-[38vw] truncate" x-text="currentAccountName || '帳號選擇'"></span>
-                    <span x-show="currentAccountIsObserver" x-cloak class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px]" x-text="observerEditMode ? '編輯中' : '唯讀'"></span>
-                    <i class="fa-solid fa-chevron-down text-xs"></i>
-                </button>
-                <div x-show="showAccountSwitcher" x-transition @click.outside="showAccountSwitcher = false" @keydown.escape.window="showAccountSwitcher = false" x-cloak class="absolute right-0 top-full mt-2 w-72 max-w-[88vw] overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl">
-                    <div class="px-3 py-2 text-xs font-black tracking-wide text-slate-400">選擇要檢視的帳號</div>
-                    <button @click="switchToPrimaryAccount()" :disabled="observerSwitchBusy || !primaryAccountId || currentAccountId === primaryAccountId" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-slate-50 disabled:cursor-default disabled:opacity-50">
-                        <span class="min-w-0 truncate"><i class="fa-solid fa-house-user mr-2 text-blue-600"></i><span x-text="primaryAccountName || '主要帳號'"></span></span>
-                        <span x-show="!currentAccountIsObserver" class="shrink-0 rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-700">目前帳號</span>
-                    </button>
-                    <template x-for="item in observerAccounts" :key="item.id">
-                        <div class="flex items-center gap-1 rounded-xl hover:bg-slate-50">
-                            <button @click="switchToObserverAccount(item.id)" :disabled="observerSwitchBusy || (currentAccountIsObserver && currentAccountId === item.id)" class="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-3 text-left text-sm font-bold disabled:cursor-default disabled:opacity-60">
-                                <span class="min-w-0 truncate"><i class="fa-regular fa-user mr-2 text-indigo-500"></i><span x-text="item.name"></span></span>
-                                <span x-show="currentAccountIsObserver && currentAccountId === item.id" class="shrink-0 rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-700">目前帳號</span>
-                            </button>
-                            <button @click.stop="removeObserverAccount(item.id)" title="移除此觀察帳號" class="shrink-0 rounded-lg px-2 py-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><i class="fa-solid fa-xmark"></i></button>
-                        </div>
-                    </template>
-                    <div class="my-2 border-t border-slate-100"></div>
-                    <button @click="openObserverAddModal()" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-plus-circle"></i>加入其他帳號</button>
-                    <button x-show="currentAccountIsObserver" @click="toggleObserverEditMode()" :disabled="observerSwitchBusy" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-amber-50 disabled:opacity-50" :class="observerEditMode ? 'text-amber-700' : 'text-slate-700'">
-                        <i class="fa-solid" :class="observerEditMode ? 'fa-lock' : 'fa-pen-to-square'"></i>
-                        <span x-text="observerEditMode ? '恢復唯讀模式' : '開啟編輯模式'"></span>
-                    </button>
-                    <p class="px-3 pb-2 pt-1 text-[11px] leading-relaxed text-slate-400">觀察帳號預設唯讀。切換其他帳號或重新開啟程式後，會自動恢復唯讀。</p>
-                </div>
-            </div>
-        </div>
-
-        <!-- 加入觀察帳號：只在第一次驗證時輸入帳密，之後使用本機裝置授權快速切換。 -->
+        <!-- 加入檢視帳號：只在第一次驗證時輸入帳密，之後使用本機裝置授權快速切換。 -->
         <div x-show="showObserverAddModal" x-cloak class="fixed inset-0 z-[280] flex items-center justify-center bg-slate-950/60 p-4" x-transition>
             <div class="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6">
                 <div class="mb-4 flex items-center justify-between gap-3">
-                    <h3 class="text-xl font-black text-slate-900"><i class="fa-solid fa-user-plus mr-2 text-blue-600"></i>加入觀察帳號</h3>
+                    <h3 class="text-xl font-black text-slate-900"><i class="fa-solid fa-user-plus mr-2 text-blue-600"></i>加入檢視帳號</h3>
                     <button @click="showObserverAddModal = false" :disabled="observerAccountBusy" class="rounded-full p-2 text-slate-400 hover:bg-slate-100"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <p class="mb-4 text-sm leading-relaxed text-slate-600">第一次加入需要驗證該帳號密碼。驗證成功後，本裝置會保存伺服器簽發的登入憑證，日後切換不必重新輸入密碼；不會保存帳號密碼。</p>
@@ -832,6 +797,7 @@ html {
                     observerEditMode: false,
                     observerAccounts: [],
                     showAccountSwitcher: false,
+                    accountSwitcherLocation: 'home',
                     showObserverAddModal: false,
                     observerAccountNameInput: '',
                     observerAccountPasswordInput: '',
@@ -1173,9 +1139,26 @@ html {
                     isObserverReadOnly() {
                         return this.currentAccountIsObserver === true && this.observerEditMode !== true;
                     },
-                    openAccountSwitcher() {
+                    openAccountSwitcher(location = 'home') {
                         if (!this.isAdvancedMode() || !this.currentAccountId) return;
-                        this.showAccountSwitcher = !this.showAccountSwitcher;
+                        if (this.showAccountSwitcher && this.accountSwitcherLocation === location) {
+                            this.showAccountSwitcher = false;
+                        } else {
+                            this.accountSwitcherLocation = location;
+                            this.showAccountSwitcher = true;
+                        }
+                    },
+                    openHeaderAccountManager() {
+                        // 檢視其他帳號時，點擊帳號名稱仍提供快速切換；主要帳號則開啟原有帳號管理。
+                        if (this.currentAccountIsObserver) {
+                            this.openAccountSwitcher();
+                            return;
+                        }
+                        this.showAccountSwitcher = false;
+                        this.showLegacyMigration = false;
+                        this.showAccountConflict = false;
+                        this.showAccountManagerScreen(this.currentAccountId ? 'overview' : 'home');
+                        this.showAccountManager = true;
                     },
                     openObserverAddModal() {
                         if (!this.isAdvancedMode()) return;
@@ -1191,13 +1174,13 @@ html {
                         if (!this.isAdvancedMode() || this.observerAccountBusy) return;
                         const name = String(this.observerAccountNameInput || '').trim();
                         const password = String(this.observerAccountPasswordInput || '');
-                        if (!name || !password) { this.observerAccountMessage = '請輸入觀察帳號名稱及密碼。'; return; }
+                        if (!name || !password) { this.observerAccountMessage = '請輸入檢視帳號名稱及密碼。'; return; }
                         this.observerAccountBusy = true;
                         this.observerAccountMessage = '正在驗證帳號……';
                         try {
                             const deviceId = this.getAccountDeviceId();
                             let auth = await this.accountApi('etf_login_account', { accountName: name, password, deviceId });
-                            if (auth.legacyAvailable) throw new Error('這個名稱仍屬於舊版共用帳本，請先透過原本的「帳號管理／切換」完成舊帳號移轉，再加入觀察清單。');
+                            if (auth.legacyAvailable) throw new Error('這個名稱仍屬於舊版共用帳本，請先透過原本的「帳號管理／切換」完成舊帳號移轉，再加入檢視清單。');
                             if (auth.passwordSetupRequired) {
                                 if (!this.observerPasswordSetupPending || !String(this.observerAccountPasswordConfirmInput || '')) {
                                     this.observerPasswordSetupPending = true;
@@ -1210,7 +1193,7 @@ html {
                             }
                             if (!auth.account || !auth.account.id || !auth.sessionToken) throw new Error('帳號驗證回應缺少帳號資料或裝置登入憑證。');
                             const id = String(auth.account.id);
-                            if (id === String(this.primaryAccountId || this.currentAccountId)) throw new Error('這是目前的主要帳號，不需要加入觀察清單。');
+                            if (id === String(this.primaryAccountId || this.currentAccountId)) throw new Error('這是目前的主要帳號，不需要加入檢視清單。');
                             localStorage.setItem(this.getAccountSessionKey(id), String(auth.sessionToken));
                             const existing = (this.observerAccounts || []).find(x => String(x.id) === id);
                             if (existing) existing.name = String(auth.account.name || name);
@@ -1224,7 +1207,7 @@ html {
                             this.observerAccountMessage = '';
                             await this.switchToObserverAccount(id, true);
                         } catch (e) {
-                            this.observerAccountMessage = e?.message || '加入觀察帳號失敗。';
+                            this.observerAccountMessage = e?.message || '加入檢視帳號失敗。';
                         } finally {
                             this.observerAccountBusy = false;
                         }
@@ -1232,19 +1215,34 @@ html {
                     async prepareCurrentAccountBeforeSwitch() {
                         if (!this.currentAccountId) return true;
                         if (this.isObserverReadOnly()) return true;
-                        // 切換帳號或恢復唯讀前，先把目前帳號標記為待同步，再確認雲端備份成功。
-                        // saveData(true) 也會先把詳細頁的即時欄位封存回目前帳號資料。
-                        this.saveData(true);
+
+                        const accountId = String(this.currentAccountId);
+                        const metaBefore = this.readAccountMeta(accountId);
+                        let cacheData = null;
+                        try {
+                            const raw = localStorage.getItem(this.getAccountStorageKey(accountId));
+                            cacheData = raw ? JSON.parse(raw) : null;
+                        } catch (e) { cacheData = null; }
+
+                        // 序列化會先把詳細 ETF 頁面目前的正式欄位封存進 etfs；只有內容真的不同才標記待同步。
+                        const currentData = this.serializeCurrentData(false);
+                        const hasUnsavedLocalDifference = !!cacheData && !this.accountContentsEqual(currentData, cacheData);
+                        if (hasUnsavedLocalDifference && !metaBefore.dirty && !this.accountDirty) {
+                            this.saveData(true);
+                        }
+
+                        // 清除舊的延遲計時器；若確有待同步修改，改為在切換前明確完成備份。
                         if (this.cloudBackupTimer) { clearTimeout(this.cloudBackupTimer); this.cloudBackupTimer = null; }
-                        const meta = this.readAccountMeta(this.currentAccountId);
+                        const meta = this.readAccountMeta(accountId);
                         if (meta.dirty || this.accountDirty) {
                             await this.cloudBackup(true, 0);
-                            const after = this.readAccountMeta(this.currentAccountId);
+                            const after = this.readAccountMeta(accountId);
                             if (after.dirty || this.accountDirty) {
-                                this.showMsg('⚠️ 目前帳號尚有資料未成功備份，為避免切換時遺失修改，暫時保留在目前帳號。');
+                                this.showMsg('⚠️ 目前帳號確實有尚未同步的修改，為避免遺失，暫時保留在目前帳號。');
                                 return false;
                             }
                         }
+                        // 沒有實際內容變更且沒有 dirty 標記時，不呼叫 saveData(true)，不觸發雲端備份或版本衝突。
                         return true;
                     },
                     async loadAccountForViewing(account, token, isObserver) {
@@ -1298,21 +1296,21 @@ html {
                     async switchToObserverAccount(accountId, fromAdd = false) {
                         if (!this.isAdvancedMode() || this.observerSwitchBusy) return false;
                         const item = (this.observerAccounts || []).find(x => String(x.id) === String(accountId));
-                        if (!item) { this.showMsg('找不到這個觀察帳號，請重新加入。'); return false; }
+                        if (!item) { this.showMsg('找不到這個檢視帳號，請重新加入。'); return false; }
                         if (String(this.currentAccountId) === String(accountId) && this.currentAccountIsObserver) {
                             this.showAccountSwitcher = false;
                             return true;
                         }
                         if (!(await this.prepareCurrentAccountBeforeSwitch())) return false;
                         const token = this.getStoredAccountSessionToken(item.id);
-                        if (!token) { this.showMsg('這個觀察帳號的裝置授權已不存在，請重新加入帳號。'); return false; }
+                        if (!token) { this.showMsg('這個檢視帳號的裝置授權已不存在，請重新加入帳號。'); return false; }
                         this.observerSwitchBusy = true;
                         try {
                             await this.loadAccountForViewing(item, token, true);
                             this.showMsg(`已切換至「${this.currentAccountName}」，目前為唯讀模式。`);
                             return true;
                         } catch (e) {
-                            this.showMsg(`切換觀察帳號失敗：${e?.message || e}`);
+                            this.showMsg(`切換檢視帳號失敗：${e?.message || e}`);
                             return false;
                         } finally { this.observerSwitchBusy = false; }
                     },
@@ -1371,7 +1369,7 @@ html {
                         const token = this.getStoredAccountSessionToken(item.id);
                         if (token) {
                             try { await this.accountApi('etf_logout_account', { accountId: item.id, __accountId: item.id, __sessionToken: token }); }
-                            catch (e) { console.warn('撤銷觀察帳號裝置憑證失敗：', e); }
+                            catch (e) { console.warn('撤銷檢視帳號裝置憑證失敗：', e); }
                         }
                         try {
                             localStorage.removeItem(this.getAccountSessionKey(item.id));
@@ -1381,7 +1379,7 @@ html {
                         this.observerAccounts = this.observerAccounts.filter(x => String(x.id) !== String(accountId));
                         this.saveObserverAccounts();
                         this.showAccountSwitcher = false;
-                        this.showMsg(`已移除「${item.name}」的觀察帳號授權。`);
+                        this.showMsg(`已移除「${item.name}」的檢視帳號授權。`);
                     },
 
                     getAccountStorageKey(accountId = this.currentAccountId) {
@@ -1607,7 +1605,7 @@ html {
                         const requestedAccountId = String(payload?.__accountId || payload?.accountId || this.currentAccountId || '');
                         const isCurrentObserverReadOnly = this.isObserverReadOnly() && requestedAccountId === String(this.currentAccountId || '');
                         if (isCurrentObserverReadOnly && ['etf_backup_account', 'etf_rename_account', 'etf_change_account_password', 'etf_logout_account'].includes(action)) {
-                            throw new Error('目前觀察帳號為唯讀模式，請先開啟編輯模式。');
+                            throw new Error('目前檢視帳號為唯讀模式，請先開啟編輯模式。');
                         }
                         const { __sessionToken, __accountId, ...apiPayload } = payload || {};
                         const body = { action, ...apiPayload };
@@ -1644,6 +1642,34 @@ html {
                         const codes = Object.keys(data.etfs || {});
                         const txCount = codes.reduce((sum, code) => sum + ((data.etfs[code] && Array.isArray(data.etfs[code].transactions)) ? data.etfs[code].transactions.length : 0), 0);
                         return `${codes.length} 檔 ETF、${txCount} 筆交易紀錄`;
+                    },
+                    normalizeAccountContentForCompare(data) {
+                        let parsed = data;
+                        try { if (typeof parsed === 'string') parsed = JSON.parse(parsed); } catch (e) { return null; }
+                        if (!parsed || typeof parsed !== 'object' || !parsed.etfs || typeof parsed.etfs !== 'object') return null;
+                        const sortDeep = (value) => {
+                            if (Array.isArray(value)) return value.map(sortDeep);
+                            if (value && typeof value === 'object') {
+                                const out = {};
+                                Object.keys(value).sort().forEach(key => {
+                                    if (key === 'cloudBackupStatus') return;
+                                    out[key] = sortDeep(value[key]);
+                                });
+                                return out;
+                            }
+                            return value;
+                        };
+                        const global = { ...(parsed.global || {}) };
+                        // 最後備份時間與同步提示是版本中繼資料，不代表使用者投資內容有差異。
+                        delete global.lastBackupTime;
+                        delete global.cloudBackupStatus;
+                        return { etfs: sortDeep(parsed.etfs), global: sortDeep(global) };
+                    },
+                    accountContentsEqual(localData, cloudData) {
+                        const local = this.normalizeAccountContentForCompare(localData);
+                        const cloud = this.normalizeAccountContentForCompare(cloudData);
+                        if (!local || !cloud) return false;
+                        try { return JSON.stringify(local) === JSON.stringify(cloud); } catch (e) { return false; }
                     },
                     applyAccountData(data) {
                         const parsed = typeof data === 'string' ? JSON.parse(data) : (data || {});
@@ -2099,7 +2125,7 @@ html {
                         finally { this.accountManagerBusy = false; }
                     },
                     async chooseCloudAccountData() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，無法還原或覆蓋資料。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法還原或覆蓋資料。'); return; }
                         if (!this.accountConflict) return;
                         const conflict = this.accountConflict;
                         try {
@@ -2108,7 +2134,7 @@ html {
                         this.activateAccount(conflict.account, conflict.cloudData);
                     },
                     async chooseLocalAccountData() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，無法還原或覆蓋資料。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法還原或覆蓋資料。'); return; }
                         if (!this.accountConflict) return;
                         const conflict = this.accountConflict;
                         const ok = confirm('你選擇保留本機資料並更新雲端。雲端與本機不同的交易可能會被取代；系統會先將雲端版本保存在這台裝置的復原快照中。確定要以本機資料為主嗎？');
@@ -2122,7 +2148,7 @@ html {
                         await this.cloudBackup(true, 0);
                     },
                     async renameCurrentAccount() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，無法修改帳號資料。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法修改帳號資料。'); return; }
                         if (!this.currentAccountId) return;
                         const name = String(this.accountRenameInput || '').trim();
                         if (!name) { this.accountMessage = '請輸入新的帳號名稱。'; return; }
@@ -2141,7 +2167,7 @@ html {
                         finally { this.accountManagerBusy = false; }
                     },
                     async changeAccountPassword() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，無法修改帳號資料。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法修改帳號資料。'); return; }
                         if (!this.currentAccountId) return;
                         const currentPassword = String(this.accountCurrentPasswordInput || '');
                         const newPassword = String(this.accountNewPasswordInput || '');
@@ -2260,7 +2286,7 @@ html {
                         }));
                     },
                     openBaseInventoryEditor() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         this.baseSharesDraft = String(this.baseShares ?? 0);
                         this.baseAvgCostDraft = String(this.baseAvgCost ?? 0);
                         this.showBaseInventoryEditor = true;
@@ -2271,13 +2297,13 @@ html {
                         this.showBaseInventoryEditor = false;
                     },
                     clearBaseInventory() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         this.pendingDeleteType = 'baseInventory';
                         this.confirmBoxText = '⚠️ 確定要清除目前標的的既有庫存設定嗎？\n持有股數與均價將設為 0，但所有交易明細都會保留。此操作會同步儲存，請確認交易明細沒有重複計算這批庫存。';
                         this.showConfirmBox = true;
                     },
                     saveBaseInventorySettings() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         const sharesText = String(this.baseSharesDraft ?? '').trim();
                         const costText = String(this.baseAvgCostDraft ?? '').trim();
                         if (!sharesText || !costText) return this.showMsg('請完整填寫既有持有股數與既有持有均價；若沒有既有庫存，請填 0。');
@@ -2310,7 +2336,7 @@ html {
                         this.showInvestmentPlanEditor = false;
                     },
                     saveInvestmentPlanSettings() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         const plans = Array.isArray(this.investmentPlansDraft) ? this.investmentPlansDraft : [];
                         const normalized = [];
                         for (let i = 0; i < plans.length; i++) {
@@ -2335,7 +2361,7 @@ html {
                     },
                     // 對系統設定欄位比較修改前後的值；沒實際變更只存本機，不備份雲端。
                     saveSettingChange(event, numeric = false) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         const el = event && event.target;
                         if (!el) return this.saveData(false);
                         const previous = el.dataset ? el.dataset.previousValue : undefined;
@@ -2354,7 +2380,7 @@ html {
                     },
 
                     saveSWRSettings() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         const prior = this.activeETF && this.etfs[this.activeETF]
                             ? Number(this.etfs[this.activeETF].swrRate ?? 4.0)
                             : Number(this.swrRate);
@@ -2365,7 +2391,7 @@ html {
 
                     // 還原時保留備份檔未包含的本機即時股價快取及現有全域欄位；不清除歷史行情快取。
                     persistRestoredData(data) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，無法還原或覆蓋資料。'); return false; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法還原或覆蓋資料。'); return false; }
                         let existing = {};
                         try {
                             const raw = localStorage.getItem(this.getAccountStorageKey());
@@ -2655,7 +2681,7 @@ html {
 
                     // 交易明細在清單中唯讀；只有開啟編輯視窗並按下儲存才會修改正式資料。
                     openNewTransactionEditor() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         this.isTransactionMultiSelect = false;
                         this.selectedTransactionIds = [];
                         this.transactionEditorMode = 'add';
@@ -2668,7 +2694,7 @@ html {
                         this.showTransactionEditor = true;
                     },
                     openTransactionEditor(id) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，交易明細僅供查看。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，交易明細僅供查看。'); return; }
                         const original = this.transactions.find(t => t && t.id === id);
                         if (!original) return;
                         const draft = JSON.parse(JSON.stringify(original));
@@ -2827,7 +2853,7 @@ html {
                         return 0;
                     },
                     saveTransactionEditor() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return false; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return false; }
                         this.transactionEditorError = '';
                         try {
                             return this.commitTransactionEditorDraft();
@@ -2839,7 +2865,7 @@ html {
                         }
                     },
                     commitTransactionEditorDraft() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return false; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return false; }
                         const d = JSON.parse(JSON.stringify(this.transactionDraft || {}));
                         if (!this.isValidDateString(String(d.date || ''))) {
                             this.transactionEditorError = '請選擇有效的交易日期。'; return;
@@ -2960,7 +2986,7 @@ html {
                         }
                     },
                     saveTransactionData(txn) {
-                        // 相容舊版程式的內部呼叫：唯讀觀察帳號不可儲存交易。
+                        // 相容舊版程式的內部呼叫：唯讀檢視帳號不可儲存交易。
                         if (this.isObserverReadOnly() || !txn) return false;
                         this.transactionSavedSnapshot[String(txn.id ?? '')] = JSON.parse(JSON.stringify(txn));
                         this.saveData(false);
@@ -2970,7 +2996,7 @@ html {
                     // 多帳號雲端備份：手動與自動備份共用當前帳號的唯一檔案。
                     async cloudBackup(isAuto = false, attempt = 0) {
                         if (this.isObserverReadOnly()) {
-                            if (!isAuto) this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。');
+                            if (!isAuto) this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。');
                             return false;
                         }
                         if (!this.isAdvancedMode() && !isAuto) {
@@ -3015,12 +3041,27 @@ html {
                             if (result.status === 'conflict') {
                                 const fresh = await this.accountApi('etf_load_account', { accountId: this.currentAccountId });
                                 const localData = this.serializeCurrentData(false);
-                                this.accountConflict = { account: fresh.account, localData, cloudData: fresh.data, meta: this.readAccountMeta(), cloudVersion: Number(fresh.account.version || fresh.data.dataVersion || 1) };
+                                const cloudVersion = Number(fresh.account?.version || fresh.data?.dataVersion || 1);
+                                const cloudUpdatedAt = fresh.account?.lastBackupAt || fresh.account?.updatedAt || fresh.data?.lastBackupAt || '';
+                                if (this.accountContentsEqual(localData, fresh.data)) {
+                                    // 版本號變更但帳本內容相同：只更新版本基準，不要求使用者處理假衝突。
+                                    this.accountCloudVersion = cloudVersion;
+                                    this.accountCloudUpdatedAt = cloudUpdatedAt;
+                                    this.globalSettings.cloudBackupStatus = '';
+                                    if (cloudUpdatedAt) this.globalSettings.lastBackupTime = `${this.formatAccountTimestamp(cloudUpdatedAt)} (雲端)`;
+                                    this.writeAccountMeta({ baseVersion: cloudVersion, cloudUpdatedAt, dirty: false, localModifiedAt: Date.now(), accountName: this.currentAccountName }, this.currentAccountId);
+                                    this.pendingBackupRequestId = '';
+                                    this.cloudBackupPending = false;
+                                    try { localStorage.setItem(this.getAccountStorageKey(), JSON.stringify({ etfs: this.etfs, global: this.globalSettings, homePrices: this.homePrices, accountId: this.currentAccountId, accountName: this.currentAccountName })); } catch (e) {}
+                                    backupSucceeded = true;
+                                    return;
+                                }
+                                this.accountConflict = { account: fresh.account, localData, cloudData: fresh.data, meta: this.readAccountMeta(), cloudVersion };
                                 this.showAccountManager = true;
                                 this.showAccountConflict = true;
-                                this.globalSettings.cloudBackupStatus = '雲端資料版本已改變，已暫停備份以避免覆蓋。請比較本機與雲端資料後再選擇。';
+                                this.globalSettings.cloudBackupStatus = '雲端資料版本已改變，且帳本內容確實不同。請比較兩邊內容後選擇要保留的版本。';
                                 this.saveData(false);
-                                if (!isAuto) this.showMsg('⚠️ 雲端版本已變更。系統已保留本機資料，請在帳號視窗選擇要保留的版本。');
+                                if (!isAuto) this.showMsg('⚠️ 雲端帳本內容確實不同，已保留本機資料，請選擇要保留的版本。');
                                 this.pendingBackupRequestId = '';
                                 this.cloudBackupPending = false;
                                 return;
@@ -3962,7 +4003,7 @@ html {
                        🔄 頁面導航與操作邏輯區塊
                        ========================================================= */
                     addNewETF() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         let code = this.newETFCode.trim(); 
                         if(!code) return this.showMsg("請輸入 ETF 代號");
                         if(this.etfs[code]) return this.showMsg("此標的已經在您的追蹤清單中！");
@@ -3974,7 +4015,7 @@ html {
                     },
 
                     confirmDeleteETF(code) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         this.pendingDeleteId = code; 
                         this.pendingDeleteType = 'etf'; 
                         this.confirmBoxText = `⚠️ 警告：確定要永久刪除標的「${code}」嗎？\n此操作將清空該標的的所有庫存與歷史紀錄，且無法復原！`; 
@@ -4693,7 +4734,7 @@ html {
                         }
                     },
                     restoreRetirementBase(index) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         const plan = this.ensureRetirementPlan();
                         const target = plan.history[index];
                         if (!target || !confirm(`確定恢復 ${target.baseDate || '未標示日期'} 的退休基準嗎？目前基準會先保存到歷史紀錄。`)) return;
@@ -5162,7 +5203,7 @@ html {
                     },
 
                     confirmCSVImport() {
-                        if (this.isObserverReadOnly()) { this.showCSVModal = false; this.csvPreviewData = []; this.showMsg('目前觀察帳號為唯讀模式，無法匯入交易。'); return; }
+                        if (this.isObserverReadOnly()) { this.showCSVModal = false; this.csvPreviewData = []; this.showMsg('目前檢視帳號為唯讀模式，無法匯入交易。'); return; }
                         if (!Array.isArray(this.csvPreviewData) || this.csvPreviewData.length === 0) {
                             this.showCSVModal = false;
                             this.csvPreviewData = [];
@@ -5298,7 +5339,7 @@ html {
                     selectAllTransactions() { this.transactionSelectionFilters = ['all']; this.selectedTransactionIds = (this.transactions || []).filter(t => t && t.id != null).map(t => String(t.id)); },
                     clearTransactionSelection() { this.selectedTransactionIds = []; this.transactionSelectionFilters = []; },
                     requestBatchRecurringChange(value) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         const selected = this.selectedTransactions;
                         const buyRows = selected.filter(t => t.action === 'buy');
                         if (!selected.length) return this.showMsg('請先勾選要批次修改的交易明細。');
@@ -5313,7 +5354,7 @@ html {
                         this.showConfirmBox = true;
                     },
                     requestBatchDeleteTransactions() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         const selected = this.selectedTransactions;
                         if (!selected.length) return this.showMsg('請先勾選要刪除的交易明細。');
                         this.pendingDeleteIds = selected.map(t => String(t.id));
@@ -5328,7 +5369,7 @@ html {
                     /* =========================================================
                        🗑️ 刪除與全系統備份還原操作
                        ========================================================= */
-                    confirmRemoveTransaction(id) { if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; } this.pendingDeleteId = id; this.pendingDeleteType = 'single'; this.confirmBoxText = '確定要刪除這筆紀錄嗎？若是自動扣款，刪除後本次計畫也會標記為已取消，不會自動補回。'; this.showConfirmBox = true; },
+                    confirmRemoveTransaction(id) { if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; } this.pendingDeleteId = id; this.pendingDeleteType = 'single'; this.confirmBoxText = '確定要刪除這筆紀錄嗎？若是自動扣款，刪除後本次計畫也會標記為已取消，不會自動補回。'; this.showConfirmBox = true; },
                     suppressDeletedAutoOccurrences(records) {
                         const keys = new Set(Array.isArray(this.skippedAutoOccurrences) ? this.skippedAutoOccurrences.map(String) : []);
                         (records || []).forEach(t => {
@@ -5350,7 +5391,7 @@ html {
                         return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                     },
                     openClearTransactionsModal() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         const dates = (this.transactions || []).map(t => this.normalizeTransactionDate(t && t.date)).filter(Boolean).sort();
                         this.clearTransactionsMode = 'range';
                         this.clearDateFrom = dates[0] || '';
@@ -5366,7 +5407,7 @@ html {
                         }).length;
                     },
                     requestClearTransactions() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         const count = this.clearTransactionsPreviewCount;
                         if (count <= 0) return this.showMsg(this.clearTransactionsMode === 'all' ? '目前沒有交易明細可刪除。' : '這個日期區間沒有可刪除的交易明細，或起訖日期不正確。');
                         if (this.clearTransactionsMode === 'range') {
@@ -5386,7 +5427,7 @@ html {
                     },
 
                     executeConfirmAction() {
-                        if (this.isObserverReadOnly()) { this.closeConfirmBox(); this.showMsg('目前觀察帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.closeConfirmBox(); this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         if (this.pendingDeleteType === 'single') { 
                             const priorCount = this.transactions.length;
                             this.suppressDeletedAutoOccurrences(this.transactions.filter(t => t.id === this.pendingDeleteId));
@@ -5494,7 +5535,7 @@ html {
                     },
 
                     importSystemBackup(event) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前觀察帳號為唯讀模式，無法匯入或還原資料。'); if (event?.target) event.target.value = ''; return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法匯入或還原資料。'); if (event?.target) event.target.value = ''; return; }
                         const file = event.target.files[0]; if (!file) return; const reader = new FileReader();
                         reader.onload = (e) => {
                             try {
@@ -5583,9 +5624,41 @@ html {
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
                     <div class="flex-1 min-w-0">
                         <p class="text-base font-medium text-slate-500">跨 ETF 總資產管理與策略評估</p>
-                        <div class="mt-3 flex flex-wrap items-center gap-2 text-sm font-bold text-slate-600">
-                            <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5"><i class="fa-solid fa-user-circle text-blue-600"></i>帳號：<span x-text="currentAccountName || '尚未選擇'"></span></span>
-                            <button x-show="!currentAccountIsObserver" @click="showLegacyMigration = false; showAccountConflict = false; showAccountManagerScreen(currentAccountId ? 'overview' : 'home'); showAccountManager = true" class="rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-blue-700 hover:bg-blue-100">帳號管理／切換</button>
+                        <div class="mt-3 flex w-full items-center justify-between gap-2 text-sm font-bold text-slate-600">
+                            <button @click="openHeaderAccountManager()" class="inline-flex min-w-0 max-w-[58%] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-left hover:border-blue-300 hover:bg-blue-50" :title="currentAccountIsObserver ? '開啟檢視帳號選單' : '開啟帳號管理／切換'">
+                                <i class="fa-solid fa-user-circle shrink-0 text-blue-600"></i><span class="shrink-0">帳號：</span><span class="min-w-0 truncate" x-text="currentAccountName || '尚未選擇'"></span><i class="fa-solid fa-chevron-down ml-1 shrink-0 text-[10px] text-slate-400"></i>
+                            </button>
+                            <div x-show="advancedModeEnabled && currentAccountId" x-cloak class="relative shrink-0">
+                    <button @click="openAccountSwitcher('home')" :disabled="observerSwitchBusy" class="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 shadow-sm hover:bg-indigo-50 disabled:opacity-60 whitespace-nowrap">
+                        <i class="fa-solid fa-user-group text-indigo-600"></i>
+                        <span>檢視帳號</span>
+                        <span x-show="currentAccountIsObserver" x-cloak class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px]" x-text="observerEditMode ? '編輯中' : '唯讀'"></span>
+                        <i class="fa-solid fa-chevron-down text-xs"></i>
+                    </button>
+                    <div x-show="showAccountSwitcher && accountSwitcherLocation === 'home'" x-transition @click.outside="if (accountSwitcherLocation === 'home') showAccountSwitcher = false" @keydown.escape.window="showAccountSwitcher = false" x-cloak class="absolute right-0 top-full mt-2 w-72 max-w-[88vw] overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl z-[180]">
+                        <div class="px-3 py-2 text-xs font-black tracking-wide text-slate-400">選擇要檢視的帳號</div>
+                        <button @click="switchToPrimaryAccount()" :disabled="observerSwitchBusy || !primaryAccountId || currentAccountId === primaryAccountId" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-slate-50 disabled:cursor-default disabled:opacity-50">
+                            <span class="min-w-0 truncate"><i class="fa-solid fa-house-user mr-2 text-blue-600"></i><span x-text="primaryAccountName || '主要帳號'"></span></span>
+                            <span x-show="!currentAccountIsObserver" class="shrink-0 rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-700">目前檢視</span>
+                        </button>
+                        <template x-for="item in observerAccounts" :key="item.id">
+                            <div class="flex items-center gap-1 rounded-xl hover:bg-slate-50">
+                                <button @click="switchToObserverAccount(item.id)" :disabled="observerSwitchBusy || (currentAccountIsObserver && currentAccountId === item.id)" class="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-3 text-left text-sm font-bold disabled:cursor-default disabled:opacity-60">
+                                    <span class="min-w-0 truncate"><i class="fa-regular fa-user mr-2 text-indigo-500"></i><span x-text="item.name"></span></span>
+                                    <span x-show="currentAccountIsObserver && currentAccountId === item.id" class="shrink-0 rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-700">目前檢視</span>
+                                </button>
+                                <button @click.stop="removeObserverAccount(item.id)" title="移除此檢視帳號" class="shrink-0 rounded-lg px-2 py-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                        </template>
+                        <div class="my-2 border-t border-slate-100"></div>
+                        <button @click="openObserverAddModal()" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-plus-circle"></i>加入檢視帳號</button>
+                        <button x-show="currentAccountIsObserver" @click="toggleObserverEditMode()" :disabled="observerSwitchBusy" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-amber-50 disabled:opacity-50" :class="observerEditMode ? 'text-amber-700' : 'text-slate-700'">
+                            <i class="fa-solid" :class="observerEditMode ? 'fa-lock' : 'fa-pen-to-square'"></i>
+                            <span x-text="observerEditMode ? '恢復唯讀模式' : '開啟編輯模式'"></span>
+                        </button>
+                        <p class="px-3 pb-2 pt-1 text-[11px] leading-relaxed text-slate-400">檢視帳號預設唯讀。切換其他帳號或重新開啟程式後，會自動恢復唯讀。</p>
+                    </div>
+                </div>
                         </div>
                     </div>
                     <div class="flex flex-col gap-2 w-full sm:w-auto items-end">
@@ -5853,8 +5926,39 @@ html {
                     <button @click="cloudBackup(false)" :disabled="isCloudSyncing !== ''" class="mt-2 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 disabled:opacity-50">立即重試雲端備份</button>
                 </div>
 
-                <div class="flex justify-between items-center mb-4">
-                    <button @click="goHome()" class="text-slate-500 hover:text-blue-600 font-bold text-sm inline-flex items-center gap-1.5 transition bg-slate-50 hover:bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm hover:shadow hover:-translate-y-0.5"><i class="fa-solid fa-arrow-left"></i> 返回總覽</button>
+                <div class="flex justify-between items-center gap-2 mb-4">
+                    <button @click="goHome()" class="text-slate-500 hover:text-blue-600 font-bold text-sm inline-flex items-center gap-1.5 transition bg-slate-50 hover:bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm hover:shadow hover:-translate-y-0.5 whitespace-nowrap"><i class="fa-solid fa-arrow-left"></i> 返回總覽</button>
+                    <div x-show="advancedModeEnabled && currentAccountId" x-cloak class="relative shrink-0">
+                    <button @click="openAccountSwitcher('detail')" :disabled="observerSwitchBusy" class="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 shadow-sm hover:bg-indigo-50 disabled:opacity-60 whitespace-nowrap">
+                        <i class="fa-solid fa-user-group text-indigo-600"></i>
+                        <span>檢視帳號</span>
+                        <span x-show="currentAccountIsObserver" x-cloak class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px]" x-text="observerEditMode ? '編輯中' : '唯讀'"></span>
+                        <i class="fa-solid fa-chevron-down text-xs"></i>
+                    </button>
+                    <div x-show="showAccountSwitcher && accountSwitcherLocation === 'detail'" x-transition @click.outside="if (accountSwitcherLocation === 'detail') showAccountSwitcher = false" @keydown.escape.window="showAccountSwitcher = false" x-cloak class="absolute right-0 top-full mt-2 w-72 max-w-[88vw] overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl z-[180]">
+                        <div class="px-3 py-2 text-xs font-black tracking-wide text-slate-400">選擇要檢視的帳號</div>
+                        <button @click="switchToPrimaryAccount()" :disabled="observerSwitchBusy || !primaryAccountId || currentAccountId === primaryAccountId" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-slate-50 disabled:cursor-default disabled:opacity-50">
+                            <span class="min-w-0 truncate"><i class="fa-solid fa-house-user mr-2 text-blue-600"></i><span x-text="primaryAccountName || '主要帳號'"></span></span>
+                            <span x-show="!currentAccountIsObserver" class="shrink-0 rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-700">目前檢視</span>
+                        </button>
+                        <template x-for="item in observerAccounts" :key="item.id">
+                            <div class="flex items-center gap-1 rounded-xl hover:bg-slate-50">
+                                <button @click="switchToObserverAccount(item.id)" :disabled="observerSwitchBusy || (currentAccountIsObserver && currentAccountId === item.id)" class="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-3 text-left text-sm font-bold disabled:cursor-default disabled:opacity-60">
+                                    <span class="min-w-0 truncate"><i class="fa-regular fa-user mr-2 text-indigo-500"></i><span x-text="item.name"></span></span>
+                                    <span x-show="currentAccountIsObserver && currentAccountId === item.id" class="shrink-0 rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-700">目前檢視</span>
+                                </button>
+                                <button @click.stop="removeObserverAccount(item.id)" title="移除此檢視帳號" class="shrink-0 rounded-lg px-2 py-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                        </template>
+                        <div class="my-2 border-t border-slate-100"></div>
+                        <button @click="openObserverAddModal()" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-plus-circle"></i>加入檢視帳號</button>
+                        <button x-show="currentAccountIsObserver" @click="toggleObserverEditMode()" :disabled="observerSwitchBusy" class="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-amber-50 disabled:opacity-50" :class="observerEditMode ? 'text-amber-700' : 'text-slate-700'">
+                            <i class="fa-solid" :class="observerEditMode ? 'fa-lock' : 'fa-pen-to-square'"></i>
+                            <span x-text="observerEditMode ? '恢復唯讀模式' : '開啟編輯模式'"></span>
+                        </button>
+                        <p class="px-3 pb-2 pt-1 text-[11px] leading-relaxed text-slate-400">檢視帳號預設唯讀。切換其他帳號或重新開啟程式後，會自動恢復唯讀。</p>
+                    </div>
+                </div>
                 </div>
 
                 <div class="flex flex-col lg:flex-row lg:justify-between lg:items-end gap-4 mb-6">
