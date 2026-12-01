@@ -2463,16 +2463,20 @@ html {
                             try { localStorage.setItem('THH_ETF_Data_V1', JSON.stringify(localPayload)); } catch (e) {}
                         }
                     },
+                    // 統一定期定額草稿的建立方式；保留原有欄位、預設值及 ID 產生規則。
+                    buildInvestmentPlansDraft() {
+                        return (Array.isArray(this.investmentPlans) ? this.investmentPlans : []).map((p, i) => ({
+                            id: p && p.id != null ? p.id : `plan-${i}-${Date.now()}`,
+                            day: p && p.day != null ? String(p.day) : '',
+                            amount: p && p.amount != null ? String(p.amount) : ''
+                        }));
+                    },
                     // 每次進入標的詳細頁時，重新建立尚未儲存的設定草稿。
                     resetSettingsDrafts() {
                         this.baseSharesDraft = String(this.baseShares ?? 0);
                         this.baseAvgCostDraft = String(this.baseAvgCost ?? 0);
                         this.startDateDraft = this.startDate || '';
-                        this.investmentPlansDraft = (Array.isArray(this.investmentPlans) ? this.investmentPlans : []).map((p, i) => ({
-                            id: p && p.id != null ? p.id : `plan-${i}-${Date.now()}`,
-                            day: p && p.day != null ? String(p.day) : '',
-                            amount: p && p.amount != null ? String(p.amount) : ''
-                        }));
+                        this.investmentPlansDraft = this.buildInvestmentPlansDraft();
                     },
                     openBaseInventoryEditor() {
                         if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
@@ -2508,20 +2512,12 @@ html {
                     },
                     openInvestmentPlanEditor() {
                         this.startDateDraft = this.startDate || '';
-                        this.investmentPlansDraft = (Array.isArray(this.investmentPlans) ? this.investmentPlans : []).map((p, i) => ({
-                            id: p && p.id != null ? p.id : `plan-${i}-${Date.now()}`,
-                            day: p && p.day != null ? String(p.day) : '',
-                            amount: p && p.amount != null ? String(p.amount) : ''
-                        }));
+                        this.investmentPlansDraft = this.buildInvestmentPlansDraft();
                         this.showInvestmentPlanEditor = true;
                     },
                     cancelInvestmentPlanSettings() {
                         this.startDateDraft = this.startDate || '';
-                        this.investmentPlansDraft = (Array.isArray(this.investmentPlans) ? this.investmentPlans : []).map((p, i) => ({
-                            id: p && p.id != null ? p.id : `plan-${i}-${Date.now()}`,
-                            day: p && p.day != null ? String(p.day) : '',
-                            amount: p && p.amount != null ? String(p.amount) : ''
-                        }));
+                        this.investmentPlansDraft = this.buildInvestmentPlansDraft();
                         this.showInvestmentPlanEditor = false;
                     },
                     saveInvestmentPlanSettings() {
