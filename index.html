@@ -87,6 +87,15 @@ html {
         /* 系統載入前隱藏元素，避免畫面閃爍 */
         [x-cloak] { display: none !important; }
 
+        /* 全系統漲跌／損益顏色：正數紅、負數綠、平盤與無資料灰藍 */
+        .performance-positive { color: #DC2626 !important; }
+        .performance-negative { color: #16A34A !important; }
+        .performance-flat { color: #647A94 !important; }
+        /* 總覽藍色漸層卡片使用較亮的同色系，確保文字對比 */
+        .performance-positive-on-dark { color: #FECACA !important; }
+        .performance-negative-on-dark { color: #BBF7D0 !important; }
+        .performance-flat-on-dark { color: #C5D2E1 !important; }
+
         /* 捲軸樣式美化設定 */
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -5745,6 +5754,15 @@ html {
                     closeMsgBox() { this.showMsgBox = false; if (this.reloadOnClose) window.location.reload(); },
                     closeConfirmBox() { this.showConfirmBox = false; this.pendingDeleteId = null; this.pendingDeleteIds = []; this.pendingBatchRecurringValue = null; this.pendingDeleteType = ''; this.pendingDeleteFrom = ''; this.pendingDeleteTo = ''; },
                     formatMoney(num) { return isNaN(num) || num == null ? '0' : Number(num).toLocaleString('zh-TW', { maximumFractionDigits: 0 }); },
+                    getPerformanceColorClass(value, onDark = false, epsilon = 0) {
+                        const neutralClass = onDark ? 'performance-flat-on-dark' : 'performance-flat';
+                        if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return neutralClass;
+                        const number = Number(value);
+                        const threshold = Number.isFinite(Number(epsilon)) ? Math.max(0, Number(epsilon)) : 0;
+                        if (number > threshold) return onDark ? 'performance-positive-on-dark' : 'performance-positive';
+                        if (number < -threshold) return onDark ? 'performance-negative-on-dark' : 'performance-negative';
+                        return neutralClass;
+                    },
                     formatPriceTimestamp(timestamp) {
                         const d = new Date(Number(timestamp));
                         if (!Number.isFinite(d.getTime())) return '時間不明';
@@ -5885,18 +5903,18 @@ html {
                         <div class="grid grid-cols-2 divide-x divide-white/25">
                             <div class="px-3 sm:px-5 py-4 sm:py-5 text-center min-w-0">
                                 <div class="text-sm sm:text-base text-blue-100 font-bold mb-1">未實現損益(元)</div>
-                                <div class="text-2xl sm:text-3xl font-black tracking-tight whitespace-nowrap" :class="totalGlobalPriceUnrealizedProfit >= 0 ? 'text-red-200' : 'text-green-200'" x-text="(totalGlobalPriceUnrealizedProfit > 0 ? '+ ' : (totalGlobalPriceUnrealizedProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(totalGlobalPriceUnrealizedProfit))"></div>
+                                <div class="text-2xl sm:text-3xl font-black tracking-tight whitespace-nowrap" :class="getPerformanceColorClass(totalGlobalPriceUnrealizedProfit, true)" x-text="(totalGlobalPriceUnrealizedProfit > 0 ? '+ ' : (totalGlobalPriceUnrealizedProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(totalGlobalPriceUnrealizedProfit))"></div>
                                 <div class="mt-3 pt-2 border-t border-white/15 flex flex-col justify-center items-center gap-1">
                                     <span class="text-sm sm:text-base text-blue-100 font-bold">今日損益</span>
-                                    <span class="text-xl sm:text-2xl font-black leading-tight" :class="totalDailyProfit >= 0 ? 'text-red-200' : 'text-green-200'" x-text="(totalDailyProfit > 0 ? '▲ ' : (totalDailyProfit < 0 ? '▼ ' : '')) + formatMoney(Math.abs(totalDailyProfit)) + ' 元'"></span>
+                                    <span class="text-xl sm:text-2xl font-black leading-tight" :class="getPerformanceColorClass(totalDailyProfit, true)" x-text="(totalDailyProfit > 0 ? '▲ ' : (totalDailyProfit < 0 ? '▼ ' : '')) + formatMoney(Math.abs(totalDailyProfit)) + ' 元'"></span>
                                 </div>
                             </div>
                             <div class="px-3 sm:px-5 py-4 sm:py-5 text-center min-w-0">
                                 <div class="text-sm sm:text-base text-blue-100 font-bold mb-1">未實現損益率</div>
-                                <div class="text-2xl sm:text-3xl font-black tracking-tight whitespace-nowrap" :class="totalGlobalPriceUnrealizedProfit >= 0 ? 'text-red-200' : 'text-green-200'" x-text="totalGlobalPriceUnrealizedROI !== null ? ((totalGlobalPriceUnrealizedROI > 0 ? '+' : '') + totalGlobalPriceUnrealizedROI + '%') : '—'"></div>
+                                <div class="text-2xl sm:text-3xl font-black tracking-tight whitespace-nowrap" :class="getPerformanceColorClass(totalGlobalPriceUnrealizedROI, true)" x-text="totalGlobalPriceUnrealizedROI !== null ? ((totalGlobalPriceUnrealizedROI > 0 ? '+' : '') + totalGlobalPriceUnrealizedROI + '%') : '—'"></div>
                                 <div class="mt-3 pt-2 border-t border-white/15 flex flex-col justify-center items-center gap-1">
                                     <span class="text-sm sm:text-base text-blue-100 font-bold">今日損益率</span>
-                                    <span class="text-xl sm:text-2xl font-black leading-tight" :class="totalDailyProfitRate === null ? 'text-blue-100' : (totalDailyProfitRate >= 0 ? 'text-red-200' : 'text-green-200')" x-text="totalDailyProfitRate === null ? '—' : ((totalDailyProfitRate > 0 ? '+' : '') + totalDailyProfitRate + '%')"></span>
+                                    <span class="text-xl sm:text-2xl font-black leading-tight" :class="getPerformanceColorClass(totalDailyProfitRate, true)" x-text="totalDailyProfitRate === null ? '—' : ((totalDailyProfitRate > 0 ? '+' : '') + totalDailyProfitRate + '%')"></span>
                                 </div>
                             </div>
                         </div>
@@ -5910,11 +5928,11 @@ html {
                         <div class="px-4 pb-4 pt-1 border-t border-slate-100">
                             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                                 <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累計買進投入</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(totalGlobalInvested) + ' 元'"></div></div>
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">已實現損益</div><div class="text-lg font-black mt-1" :class="totalGlobalRealizedProfit >= 0 ? 'text-red-600' : 'text-green-600'" x-text="(totalGlobalRealizedProfit > 0 ? '+ ' : (totalGlobalRealizedProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(totalGlobalRealizedProfit)) + ' 元'"></div></div>
+                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">已實現損益</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(totalGlobalRealizedProfit)" x-text="(totalGlobalRealizedProfit > 0 ? '+ ' : (totalGlobalRealizedProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(totalGlobalRealizedProfit)) + ' 元'"></div></div>
                                 <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累積配息淨收入</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(totalGlobalDividendNet) + ' 元'"></div></div>
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累積總損益</div><div class="text-lg font-black mt-1" :class="totalGlobalProfit >= 0 ? 'text-red-600' : 'text-green-600'" x-text="(totalGlobalProfit > 0 ? '+ ' : (totalGlobalProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(totalGlobalProfit)) + ' 元'"></div></div>
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">完整帳務累積損益率</div><div class="text-lg font-black mt-1" :class="Number(globalROI) >= 0 ? 'text-red-600' : 'text-green-600'" x-text="globalROI !== null ? ((Number(globalROI) > 0 ? '+' : '') + globalROI + '%') : '—'"></div></div>
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">整體年化損益率</div><div class="text-lg font-black text-blue-700 mt-1" x-text="globalAnnualizedROI !== null ? ((Number(globalAnnualizedROI) > 0 ? '+' : '') + globalAnnualizedROI + '%') : '—'"></div></div>
+                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累積總損益</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(totalGlobalProfit)" x-text="(totalGlobalProfit > 0 ? '+ ' : (totalGlobalProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(totalGlobalProfit)) + ' 元'"></div></div>
+                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">完整帳務累積損益率</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(globalROI)" x-text="globalROI !== null ? ((Number(globalROI) > 0 ? '+' : '') + globalROI + '%') : '—'"></div></div>
+                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">整體年化損益率</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(globalAnnualizedROI)" x-text="globalAnnualizedROI !== null ? ((Number(globalAnnualizedROI) > 0 ? '+' : '') + globalAnnualizedROI + '%') : '—'"></div></div>
                                 <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累計賣出淨收回</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(totalGlobalSellNet) + ' 元'"></div></div>
                                 <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">配息總額／匯費</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(totalGlobalDividendGross) + '／' + formatMoney(totalGlobalDividendFees) + ' 元'"></div></div>
                             </div>
@@ -6010,7 +6028,7 @@ html {
                                 <div class="font-black text-2xl text-slate-800" x-text="ETF_CONFIG[code] ? ETF_CONFIG[code].name : '自訂 ETF'"></div>
                                 <div class="text-lg font-bold mt-1 flex items-baseline gap-1.5">
                                     <span class="text-slate-500 text-base">現價</span>
-                                    <span class="font-black tracking-tight text-3xl" :class="homePrices[code] && homePrices[code].prev && homePrices[code].price !== homePrices[code].prev ? (homePrices[code].price > homePrices[code].prev ? 'text-red-600' : 'text-green-600') : 'text-slate-800'" x-text="homePrices[code] && Number(homePrices[code].price) > 0 ? Number(homePrices[code].price).toFixed(2) : '---'"></span>
+                                    <span class="font-black tracking-tight text-3xl" :class="getPerformanceColorClass(homePrices[code] && Number(homePrices[code].price) > 0 && Number(homePrices[code].prev) > 0 ? Number(homePrices[code].price) - Number(homePrices[code].prev) : null)" x-text="homePrices[code] && Number(homePrices[code].price) > 0 ? Number(homePrices[code].price).toFixed(2) : '---'"></span>
                                 </div>
                                 <div class="mt-2 text-xs sm:text-sm font-semibold text-slate-500" x-text="'目前持有 ' + formatMoney(getHomeETFInfo(code, homePrices[code]).shares) + ' 股' "></div>
                                 <div class="mt-1 text-xs sm:text-sm font-semibold text-slate-500" x-text="getQuoteUpdateLabel(homePrices[code])"></div>
@@ -6026,8 +6044,8 @@ html {
                             </div>
                             <div>
                                 <div class="text-sm text-slate-500 font-bold mb-1">未實現損益</div>
-                                <div class="font-black text-2xl tracking-tight" :class="getHomeETFInfo(code, homePrices[code]).unrealizedProfit >= 0 ? 'text-red-500' : 'text-green-500'" x-text="(getHomeETFInfo(code, homePrices[code]).unrealizedProfit > 0 ? '+ ' : (getHomeETFInfo(code, homePrices[code]).unrealizedProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(getHomeETFInfo(code, homePrices[code]).unrealizedProfit))"></div>
-                                <div class="text-xs text-slate-400 font-semibold mt-1" x-text="getHomeETFInfo(code, homePrices[code]).unrealizedROI !== null ? getHomeETFInfo(code, homePrices[code]).unrealizedROI.toFixed(2) + '% 損益率' : '尚無持有成本'"></div>
+                                <div class="font-black text-2xl tracking-tight" :class="getPerformanceColorClass(getHomeETFInfo(code, homePrices[code]).unrealizedProfit)" x-text="(getHomeETFInfo(code, homePrices[code]).unrealizedProfit > 0 ? '+ ' : (getHomeETFInfo(code, homePrices[code]).unrealizedProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(getHomeETFInfo(code, homePrices[code]).unrealizedProfit))"></div>
+                                <div class="text-xs font-semibold mt-1" :class="getPerformanceColorClass(getHomeETFInfo(code, homePrices[code]).unrealizedROI)" x-text="getHomeETFInfo(code, homePrices[code]).unrealizedROI !== null ? getHomeETFInfo(code, homePrices[code]).unrealizedROI.toFixed(2) + '% 損益率' : '尚無持有成本'"></div>
                             </div>
                         </div>
                     </div>
@@ -6082,7 +6100,7 @@ html {
                 <div class="max-w-4xl mx-auto px-4 sm:px-6 py-2 pb-3">
                     <div @click="scrollToTop()" class="cursor-pointer flex justify-between items-center px-1 mb-2">
                         <div class="font-black text-blue-900 flex items-center gap-2 text-xl"><i class="fa-solid Bellevue fa-arrow-up text-blue-500 mr-1 text-base"></i><span x-text="activeETFName"></span></div>
-                        <div class="font-black text-2xl tracking-tight" :class="prevClose > 0 ? ((currentPrice - prevClose) > 0.001 ? 'text-red-500' : ((prevClose - currentPrice) > 0.001 ? 'text-green-500' : 'text-slate-800')) : 'text-slate-800'">
+                        <div class="font-black text-2xl tracking-tight" :class="getPerformanceColorClass(currentPrice > 0 && prevClose > 0 ? currentPrice - prevClose : null, false, 0.001)">
                             <span x-show="isFetching || isFetchingPrice" class="text-sm text-slate-400 mr-1"><i class="fa-solid fa-rotate-right animate-spin"></i></span>
                             <span x-text="currentPrice > 0 ? Number(currentPrice).toFixed(2) : '-'"></span>
                         </div>
@@ -6165,7 +6183,7 @@ html {
       <div class="flex flex-wrap justify-center items-baseline gap-x-2 gap-y-0.5 min-w-[130px]">
         <span 
           class="text-4xl font-black drop-shadow-sm" 
-          :class="prevClose > 0 ? (currentPrice - prevClose > 0.001 ? 'text-red-500' : (prevClose - currentPrice > 0.001 ? 'text-green-500' : 'text-slate-800')) : 'text-slate-800'"
+          :class="getPerformanceColorClass(currentPrice > 0 && prevClose > 0 ? currentPrice - prevClose : null, false, 0.001)"
         >
           <span x-show="isFetching || isFetchingPrice" class="text-lg text-slate-400 mr-2 inline-block">
             <i class="fa-solid fa-rotate-right animate-spin"></i>
@@ -6176,7 +6194,7 @@ html {
         <span 
           x-show="!isFetching && !isFetchingPrice && currentPrice > 0 && prevClose > 0" 
           class="text-lg font-bold flex items-baseline gap-1" 
-          :class="prevClose > 0 ? (currentPrice - prevClose > 0.001 ? 'text-red-500' : (prevClose - currentPrice > 0.001 ? 'text-green-500' : 'text-slate-800')) : 'text-slate-800'"
+          :class="getPerformanceColorClass(currentPrice > 0 && prevClose > 0 ? currentPrice - prevClose : null, false, 0.001)"
         >
           <i x-show="Math.abs(currentPrice - prevClose) > 0.001" class="fa-solid text-sm" :class="currentPrice > prevClose ? 'fa-caret-up' : 'fa-caret-down'"></i>
           <span x-text="Math.abs(currentPrice - prevClose).toFixed(2)"></span>
@@ -6250,13 +6268,13 @@ html {
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col hover:-translate-y-0.5 transition-all">
       <div class="p-3 sm:p-4 flex-1 flex flex-col justify-center border-b border-slate-100">
         <div class="text-base sm:text-lg font-bold text-slate-500 mb-1">累積損益(元)</div>
-        <div class="text-3xl sm:text-4xl font-black tracking-tight" :class="cumulativePriceProfit >= 0 ? 'text-red-500' : 'text-green-500'" x-text="(cumulativePriceProfit > 0 ? '+ ' : (cumulativePriceProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(cumulativePriceProfit))"></div>
-        <div class="mt-1 text-sm sm:text-base font-bold" :class="dailyProfit >= 0 ? 'text-red-600' : 'text-green-600'" x-text="'今日損益　' + (dailyProfit > 0 ? '+ ' : (dailyProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(dailyProfit)) + ' 元'"></div>
+        <div class="text-3xl sm:text-4xl font-black tracking-tight" :class="getPerformanceColorClass(cumulativePriceProfit)" x-text="(cumulativePriceProfit > 0 ? '+ ' : (cumulativePriceProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(cumulativePriceProfit))"></div>
+        <div class="mt-1 text-sm sm:text-base font-bold" :class="getPerformanceColorClass(dailyProfit)" x-text="'今日損益　' + (dailyProfit > 0 ? '+ ' : (dailyProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(dailyProfit)) + ' 元'"></div>
       </div>
       <div class="p-3 sm:p-4 flex-1 flex flex-col justify-center bg-slate-50/50 rounded-b-2xl">
         <div class="text-base sm:text-lg font-bold text-slate-500 mb-1">累積損益率</div>
-        <div class="text-3xl sm:text-4xl font-black tracking-tight" :class="cumulativePriceProfit >= 0 ? 'text-red-600' : 'text-green-600'" x-text="cumulativePriceROI !== null ? ((Number(cumulativePriceROI) > 0 ? '+' : '') + cumulativePriceROI + '%') : '—'"></div>
-        <div class="mt-1 text-sm sm:text-base font-bold" :class="dailyProfitRate === null ? 'text-slate-400' : (dailyProfitRate >= 0 ? 'text-red-600' : 'text-green-600')" x-text="'今日損益率　' + (dailyProfitRate === null ? '—' : ((Number(dailyProfitRate) > 0 ? '+' : '') + dailyProfitRate + '%'))"></div>
+        <div class="text-3xl sm:text-4xl font-black tracking-tight" :class="getPerformanceColorClass(cumulativePriceROI)" x-text="cumulativePriceROI !== null ? ((Number(cumulativePriceROI) > 0 ? '+' : '') + cumulativePriceROI + '%') : '—'"></div>
+        <div class="mt-1 text-sm sm:text-base font-bold" :class="getPerformanceColorClass(dailyProfitRate)" x-text="'今日損益率　' + (dailyProfitRate === null ? '—' : ((Number(dailyProfitRate) > 0 ? '+' : '') + dailyProfitRate + '%'))"></div>
       </div>
     </div>
   </div>
@@ -6269,14 +6287,14 @@ html {
     <div class="border-t border-slate-100 p-4">
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累計買進投入</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(cumulativeBuyIn) + ' 元'"></div></div>
-        <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">已實現損益</div><div class="text-lg font-black mt-1" :class="realizedProfit >= 0 ? 'text-red-600' : 'text-green-600'" x-text="(realizedProfit > 0 ? '+ ' : (realizedProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(realizedProfit)) + ' 元'"></div></div>
+        <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">已實現損益</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(realizedProfit)" x-text="(realizedProfit > 0 ? '+ ' : (realizedProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(realizedProfit)) + ' 元'"></div></div>
         <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累計賣出淨收回</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(sellNetProceeds) + ' 元'"></div></div>
         <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累計配息總額</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(dividendGross) + ' 元'"></div></div>
         <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累計配息匯費</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(dividendFees) + ' 元'"></div></div>
         <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累積配息淨收入</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(dividendNet) + ' 元'"></div></div>
-        <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累積總損益</div><div class="text-lg font-black mt-1" :class="profit >= 0 ? 'text-red-600' : 'text-green-600'" x-text="(profit > 0 ? '+ ' : (profit < 0 ? '- ' : '')) + formatMoney(Math.abs(profit)) + ' 元'"></div></div>
-        <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累積損益率</div><div class="text-lg font-black mt-1" :class="roi !== null && Number(roi) >= 0 ? 'text-red-600' : 'text-green-600'" x-text="roi !== null ? ((Number(roi) > 0 ? '+' : '') + roi + '%') : '—'"></div></div>
-        <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">年化損益率</div><div class="text-lg font-black text-blue-700 mt-1" x-text="annualizedROI !== null ? ((Number(annualizedROI) > 0 ? '+' : '') + annualizedROI + '%') : '—'"></div></div>
+        <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累積總損益</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(profit)" x-text="(profit > 0 ? '+ ' : (profit < 0 ? '- ' : '')) + formatMoney(Math.abs(profit)) + ' 元'"></div></div>
+        <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累積損益率</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(roi)" x-text="roi !== null ? ((Number(roi) > 0 ? '+' : '') + roi + '%') : '—'"></div></div>
+        <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">年化損益率</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(annualizedROI)" x-text="annualizedROI !== null ? ((Number(annualizedROI) > 0 ? '+' : '') + annualizedROI + '%') : '—'"></div></div>
       </div>
       <p class="text-xs leading-relaxed text-slate-500 mt-3">累積總損益包含已實現損益、目前未實現損益及配息淨收入。調帳只修正庫存／成本，不列為實際買賣；年化損益率會依可用的歷史交易資料計算。</p>
     </div>
@@ -6727,7 +6745,7 @@ html {
             <div><div class="text-xs text-indigo-700">前期結轉額度</div><div class="text-lg font-black text-indigo-950" x-text="formatMoney(retirementBudgetLedger.currentMonthCarryForward || 0) + ' 元'"></div></div>
             <div><div class="text-xs text-indigo-700">本月新增預算</div><div class="text-lg font-black text-indigo-950" x-text="formatMoney(retirementBudgetLedger.currentMonthBudget) + ' 元'"></div></div>
             <div><div class="text-xs text-indigo-700">本月配息及提領</div><div class="text-lg font-black text-indigo-950" x-text="formatMoney(retirementBudgetLedger.currentMonthUsed) + ' 元'"></div></div>
-            <div><div class="text-xs text-indigo-700">目前可用／負數額度</div><div class="text-lg font-black" :class="retirementBudgetLedger.availableBalance < 0 ? 'text-red-700' : 'text-emerald-800'" x-text="formatMoney(retirementBudgetLedger.availableBalance) + ' 元'"></div></div>
+            <div><div class="text-xs text-indigo-700">目前可用／負數額度</div><div class="text-lg font-black" :class="retirementBudgetLedger.availableBalance < 0 ? 'text-red-700' : (retirementBudgetLedger.availableBalance > 0 ? 'text-emerald-800' : 'performance-flat')" x-text="formatMoney(retirementBudgetLedger.availableBalance) + ' 元'"></div></div>
             <div><div class="text-xs text-indigo-700">超額配息待再投入</div><div class="text-lg font-black text-indigo-950" x-text="formatMoney(retirementBudgetLedger.pendingDividendReinvestment) + ' 元'"></div></div>
           </div>
           <div class="text-xs text-indigo-800 mt-3" x-text="'累計預算 ' + formatMoney(retirementBudgetLedger.totalBudget) + ' 元；累計配息及提領 ' + formatMoney(retirementBudgetLedger.totalOut) + ' 元。一般賣出與一般買進不會改變退休額度。'"></div>
