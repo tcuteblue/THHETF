@@ -32,6 +32,31 @@
 
     <style>
 
+/* ==========================================
+   全域字型大小自適應設定 (Fluid Typography)
+   ========================================== */
+html {
+    /* 預設：在一般螢幕上鎖定為標準大小 16px (1rem) */
+    font-size: 16px; 
+}
+
+@media (max-width: 640px) {
+    html {
+        /* 手機螢幕 (640px 以下) 啟動自適應縮放：
+           最小不會小於 13px，最大不會超過 16px，
+           中間值會隨著螢幕寬度 (4vw) 平滑縮放。
+           這會讓所有 Tailwind 的 text-*, p-*, m-* 同步完美縮放！*/
+        font-size: clamp(13px, 4vw, 16px);
+    }
+}
+
+@media (max-width: 380px) {
+    html {
+        /* 針對 iPhone SE 等極小螢幕進一步微調 */
+        font-size: clamp(11px, 3.5vw, 14px);
+    }
+}
+
         /* 網頁基礎設定與背景色 */
         html {
             font-size: clamp(15px, 2vw + 8px, 20px);
@@ -767,9 +792,6 @@
             const LEDGER_GAS_URL = 'https://script.google.com/macros/s/AKfycbw0wAnCPZkw3nlyx0Eg08Ejk49oG_itD82PqH9IP4X7S4oR5br1NTCmlUJsNfME2kbZ/exec';
             const ETF_ADVANCED_MODE_KEY = 'ETFManager_AdvancedMode_CloudVerified';
 
-            // 共用台灣時區日期格式化器，避免大量歷史行情逐筆轉換時反覆建立 Intl.DateTimeFormat。
-            const TAIPEI_YMD_FORMATTER = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' });
-
             // 🎯 指標權重與顯示文字設定
             const INDICATOR_RULES = {
                 'k': { weight: 10, label: '短線 K值 < 20', color: 'text-blue-600' },
@@ -915,7 +937,7 @@
                     ],
 
                     /* === 圖表繪製相關變數 === */
-                    showHomeChart: false, homeChartLayer: 'price', homeChartMode: 'total', homeChartRange: '1Y', isHomeChartReady: false, isHomeChartLoading: false, homeChartLoadPromise: null, homeTimelineData: [], homeChartInstance: null,
+                    showHomeChart: false, homeChartLayer: 'price', homeChartMode: 'total', homeChartRange: '1Y', isHomeChartReady: false, isHomeChartLoading: false, homeTimelineData: [], homeChartInstance: null,
                     // 總覽五條曲線可獨立開關，預設全部顯示；切換範圍或重繪時保留使用者選擇。
                     homeChartSeriesVisibility: { value: true, cost: true, avgPrice: true, profit: true, unrealized: true, unrealizedROI: true }, homeChartSeries: {},
                     showDetailPerformanceChart: false, detailChartLayer: 'price', detailChartRange: '1Y', isDetailChartReady: false, isDetailChartLoading: false, detailTimelineData: [], detailChartInstance: null,
@@ -1013,7 +1035,7 @@
 
                     // 全程以台灣時區（Asia/Taipei，UTC+8）取得日曆日期，不受手機時區設定影響。
                     getLocalYMD(d = new Date()) {
-                        const parts = TAIPEI_YMD_FORMATTER.formatToParts(d);
+                        const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d);
                         const part = type => (parts.find(p => p.type === type) || {}).value || '';
                         return `${part('year')}-${part('month')}-${part('day')}`;
                     },
@@ -3520,93 +3542,82 @@
 
                     async prepareHomeChartData() {
                         if (this.isHomeChartReady || Object.keys(this.etfs).length === 0) return;
-                        // 自動預載與使用者點擊若同時發生，共用同一個 Promise，避免重複抓取及重建時間軸。
-                        if (this.homeChartLoadPromise) return this.homeChartLoadPromise;
-
                         this.isHomeChartLoading = true;
-                        const loadPromise = (async () => {
-                            await this.silentFetchMissingHistory();
+                        await this.silentFetchMissingHistory();
                         
-                            let txns = [];
-                            for (let code in this.etfs) {
-                                let etf = this.etfs[code];
-                                if (etf.baseShares > 0 && etf.startDate) txns.push({ code, date: etf.startDate, action: 'buy', shares: etf.baseShares, amount: etf.baseShares * etf.baseAvgCost });
-                                (etf.transactions||[]).forEach(t => txns.push({ code, date: t.date, action: t.action, shares: t.shares, amount: t.amount, commission: t.commission, tax: t.tax, wireFee: t.wireFee }));
-                            }
-                            txns.sort((a,b) => new Date(a.date) - new Date(b.date));
-
-                            let allDates = new Set(); let historyMap = {}; 
-                            for (let code in this.etfs) {
-                                historyMap[code] = {}; let cached = [];
-                                try { cached = JSON.parse(localStorage.getItem(`THH_History_V2_${code}`)) || []; } catch(e){}
-                                cached.forEach(h => { let dStr = this.getLocalYMD(new Date(h.time)); allDates.add(dStr); historyMap[code][dStr] = h.close; });
-                                if(this.homePrices[code] && this.homePrices[code].price) { let todayStr = this.getLocalYMD(); allDates.add(todayStr); historyMap[code][todayStr] = this.homePrices[code].price; }
-                            }
-
-                            // 將交易日期也納入時間軸；遇到非交易日交易時，沿用最近一次可用收盤價。
-                            txns.forEach(t => { if (t.date) allDates.add(t.date); });
-                            let sortedDates = Array.from(allDates).sort((a,b) => new Date(a) - new Date(b));
-                            if (sortedDates.length === 0 || txns.length === 0) return;
-                            sortedDates = sortedDates.filter(d => d >= txns[0].date);
-
-                            let timeline = []; let currentShares = {}; let currentPriceCost = {}; let currentBookCost = {}; let lastPrices = {}; let txnIdx = 0;
-                            let realizedProfit = 0; let dividendNet = 0;
-                            // 第一筆交易若落在假日或歷史資料缺少當日報價，先沿用交易日前最近一次收盤價，避免起始帳面市值被誤算成 0。
-                            const firstTimelineDate = sortedDates[0];
-                            for (const code in historyMap) {
-                                const priorDates = Object.keys(historyMap[code]).filter(date => date < firstTimelineDate).sort();
-                                if (priorDates.length) lastPrices[code] = historyMap[code][priorDates[priorDates.length - 1]];
-                            }
-                            for (let d of sortedDates) {
-                                while (txnIdx < txns.length && txns[txnIdx].date <= d) {
-                                    let t = txns[txnIdx]; let c = t.code;
-                                    if (!currentShares[c]) currentShares[c] = 0; if (!currentPriceCost[c]) currentPriceCost[c] = 0; if (!currentBookCost[c]) currentBookCost[c] = 0;
-                                    let s = parseFloat(t.shares)||0; let amt = parseFloat(t.amount)||0;
-                                    if (t.action === 'buy') {
-                                        currentPriceCost[c] += amt; currentBookCost[c] += amt + (Number(t.commission)||0); currentShares[c] += s;
-                                    } else if (t.action === 'sync') {
-                                        currentPriceCost[c] += amt; currentBookCost[c] += amt; currentShares[c] = Math.max(0, currentShares[c] + s);
-                                    } else if (t.action === 'stock_dividend') { currentShares[c] += s; }
-                                    else if (t.action === 'sell' || t.action === 'withdraw') {
-                                        const soldShares = Math.min(Math.max(0, currentShares[c]), Math.max(0, s));
-                                        const netProceeds = amt - (Number(t.commission) || 0) - (Number(t.tax) || 0);
-                                        const avgBook = currentShares[c] > 0 ? currentBookCost[c] / currentShares[c] : 0;
-                                        realizedProfit += netProceeds - soldShares * avgBook;
-                                        const ratio = currentShares[c] > 0 ? soldShares / currentShares[c] : 0;
-                                        currentPriceCost[c] *= (1-ratio); currentBookCost[c] *= (1-ratio);
-                                        currentShares[c] = Math.max(0, currentShares[c] - soldShares);
-                                    } else if (t.action === 'dividend') {
-                                        dividendNet += amt - (Number(t.wireFee) || 0);
-                                    }
-                                    txnIdx++;
-                                }
-                                let dailyTotalValue = 0; let dailyTotalCost = 0; let dailyTotalShares = 0; let etfValues = {};
-                                for (let code in this.etfs) {
-                                    if (historyMap[code][d]) lastPrices[code] = historyMap[code][d];
-                                    let val = (lastPrices[code] || 0) * (currentShares[code] || 0);
-                                    etfValues[code] = val; dailyTotalValue += val; dailyTotalShares += currentShares[code] || 0;
-                                    dailyTotalCost += currentShares[code] || 0 ? (currentBookCost[code] || 0) : 0;
-                                }
-                                const priceCost = Math.round(Object.keys(this.etfs).reduce((sum, code) => sum + (currentShares[code] || 0 ? (currentPriceCost[code] || 0) : 0), 0));
-                                const bookCost = Math.round(dailyTotalCost);
-                                const unrealizedProfit = Math.round(dailyTotalValue - priceCost);
-                                const unrealizedROI = priceCost > 0 ? Number(((unrealizedProfit / priceCost) * 100).toFixed(2)) : null;
-                                const bookUnrealizedProfit = Math.round(dailyTotalValue - bookCost);
-                                const bookUnrealizedROI = bookCost > 0 ? Number(((bookUnrealizedProfit / bookCost) * 100).toFixed(2)) : null;
-                                const cumulativeProfit = Math.round(realizedProfit + dividendNet + bookUnrealizedProfit);
-                                timeline.push({ time: d, value: Math.round(dailyTotalValue), shares: dailyTotalShares, avgPrice: dailyTotalShares > 0 ? priceCost / dailyTotalShares : null, cost: bookCost, priceCost, unrealizedProfit, unrealizedROI, bookUnrealizedProfit, bookUnrealizedROI, realizedProfit: Math.round(realizedProfit), dividendNet: Math.round(dividendNet), profit: cumulativeProfit, etfValues: etfValues });
-                            }
-                        
-                            this.homeTimelineData = timeline;
-                            this.isHomeChartReady = true;
-                        })();
-                        this.homeChartLoadPromise = loadPromise;
-                        try {
-                            await loadPromise;
-                        } finally {
-                            if (this.homeChartLoadPromise === loadPromise) this.homeChartLoadPromise = null;
-                            this.isHomeChartLoading = false;
+                        let txns = [];
+                        for (let code in this.etfs) {
+                            let etf = this.etfs[code];
+                            if (etf.baseShares > 0 && etf.startDate) txns.push({ code, date: etf.startDate, action: 'buy', shares: etf.baseShares, amount: etf.baseShares * etf.baseAvgCost });
+                            (etf.transactions||[]).forEach(t => txns.push({ code, date: t.date, action: t.action, shares: t.shares, amount: t.amount, commission: t.commission, tax: t.tax, wireFee: t.wireFee }));
                         }
+                        txns.sort((a,b) => new Date(a.date) - new Date(b.date));
+
+                        let allDates = new Set(); let historyMap = {}; 
+                        for (let code in this.etfs) {
+                            historyMap[code] = {}; let cached = [];
+                            try { cached = JSON.parse(localStorage.getItem(`THH_History_V2_${code}`)) || []; } catch(e){}
+                            cached.forEach(h => { let dStr = this.getLocalYMD(new Date(h.time)); allDates.add(dStr); historyMap[code][dStr] = h.close; });
+                            if(this.homePrices[code] && this.homePrices[code].price) { let todayStr = this.getLocalYMD(); allDates.add(todayStr); historyMap[code][todayStr] = this.homePrices[code].price; }
+                        }
+
+                        // 將交易日期也納入時間軸；遇到非交易日交易時，沿用最近一次可用收盤價。
+                        txns.forEach(t => { if (t.date) allDates.add(t.date); });
+                        let sortedDates = Array.from(allDates).sort((a,b) => new Date(a) - new Date(b));
+                        if (sortedDates.length === 0 || txns.length === 0) { this.isHomeChartLoading = false; return; }
+                        sortedDates = sortedDates.filter(d => d >= txns[0].date);
+
+                        let timeline = []; let currentShares = {}; let currentPriceCost = {}; let currentBookCost = {}; let lastPrices = {}; let txnIdx = 0;
+                        let realizedProfit = 0; let dividendNet = 0;
+                        // 第一筆交易若落在假日或歷史資料缺少當日報價，先沿用交易日前最近一次收盤價，避免起始帳面市值被誤算成 0。
+                        const firstTimelineDate = sortedDates[0];
+                        for (const code in historyMap) {
+                            const priorDates = Object.keys(historyMap[code]).filter(date => date < firstTimelineDate).sort();
+                            if (priorDates.length) lastPrices[code] = historyMap[code][priorDates[priorDates.length - 1]];
+                        }
+                        for (let d of sortedDates) {
+                            while (txnIdx < txns.length && txns[txnIdx].date <= d) {
+                                let t = txns[txnIdx]; let c = t.code;
+                                if (!currentShares[c]) currentShares[c] = 0; if (!currentPriceCost[c]) currentPriceCost[c] = 0; if (!currentBookCost[c]) currentBookCost[c] = 0;
+                                let s = parseFloat(t.shares)||0; let amt = parseFloat(t.amount)||0;
+                                if (t.action === 'buy') {
+                                    currentPriceCost[c] += amt; currentBookCost[c] += amt + (Number(t.commission)||0); currentShares[c] += s;
+                                } else if (t.action === 'sync') {
+                                    currentPriceCost[c] += amt; currentBookCost[c] += amt; currentShares[c] = Math.max(0, currentShares[c] + s);
+                                } else if (t.action === 'stock_dividend') { currentShares[c] += s; }
+                                else if (t.action === 'sell' || t.action === 'withdraw') {
+                                    const soldShares = Math.min(Math.max(0, currentShares[c]), Math.max(0, s));
+                                    const netProceeds = amt - (Number(t.commission) || 0) - (Number(t.tax) || 0);
+                                    const avgBook = currentShares[c] > 0 ? currentBookCost[c] / currentShares[c] : 0;
+                                    realizedProfit += netProceeds - soldShares * avgBook;
+                                    const ratio = currentShares[c] > 0 ? soldShares / currentShares[c] : 0;
+                                    currentPriceCost[c] *= (1-ratio); currentBookCost[c] *= (1-ratio);
+                                    currentShares[c] = Math.max(0, currentShares[c] - soldShares);
+                                } else if (t.action === 'dividend') {
+                                    dividendNet += amt - (Number(t.wireFee) || 0);
+                                }
+                                txnIdx++;
+                            }
+                            let dailyTotalValue = 0; let dailyTotalCost = 0; let dailyTotalShares = 0; let etfValues = {};
+                            for (let code in this.etfs) {
+                                if (historyMap[code][d]) lastPrices[code] = historyMap[code][d];
+                                let val = (lastPrices[code] || 0) * (currentShares[code] || 0);
+                                etfValues[code] = val; dailyTotalValue += val; dailyTotalShares += currentShares[code] || 0;
+                                dailyTotalCost += currentShares[code] || 0 ? (currentBookCost[code] || 0) : 0;
+                            }
+                            const priceCost = Math.round(Object.keys(this.etfs).reduce((sum, code) => sum + (currentShares[code] || 0 ? (currentPriceCost[code] || 0) : 0), 0));
+                            const bookCost = Math.round(dailyTotalCost);
+                            const unrealizedProfit = Math.round(dailyTotalValue - priceCost);
+                            const unrealizedROI = priceCost > 0 ? Number(((unrealizedProfit / priceCost) * 100).toFixed(2)) : null;
+                            const bookUnrealizedProfit = Math.round(dailyTotalValue - bookCost);
+                            const bookUnrealizedROI = bookCost > 0 ? Number(((bookUnrealizedProfit / bookCost) * 100).toFixed(2)) : null;
+                            const cumulativeProfit = Math.round(realizedProfit + dividendNet + bookUnrealizedProfit);
+                            timeline.push({ time: d, value: Math.round(dailyTotalValue), shares: dailyTotalShares, avgPrice: dailyTotalShares > 0 ? priceCost / dailyTotalShares : null, cost: bookCost, priceCost, unrealizedProfit, unrealizedROI, bookUnrealizedProfit, bookUnrealizedROI, realizedProfit: Math.round(realizedProfit), dividendNet: Math.round(dividendNet), profit: cumulativeProfit, etfValues: etfValues });
+                        }
+                        
+                        this.homeTimelineData = timeline;
+                        this.isHomeChartReady = true; this.isHomeChartLoading = false;
+                        if (this.showHomeChart) this.renderHomeChart();
                     },
 
                     async toggleHomeChart() {
