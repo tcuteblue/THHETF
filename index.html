@@ -833,6 +833,9 @@ html {
                     manualAction: 'buy', manualAmount: null, manualDate: '', manualPrice: null, manualShares: null,
                     isFullscreenHistory: false, expandedYears: [new Date().getFullYear().toString()],
                     isTransactionMultiSelect: false, selectedTransactionIds: [], transactionSelectionFilters: [],
+                    showTransactionSelectionSettings: false,
+                    transactionSelectionDraft: { includeTypes: [], excludeTypes: [], includeBuyKinds: [], excludeBuyKinds: [], includeReinvest: [], excludeReinvest: [], year: '', dateFrom: '', dateTo: '', amountMin: '', amountMax: '', sharesMin: '', sharesMax: '' },
+                    transactionLongPressTimer: null, transactionLongPressStart: null, transactionLongPressTriggered: false,
                     showTransactionEditor: false,
                     transactionEditorMode: 'add',
                     transactionDraftPreviousAction: 'buy',
@@ -5465,16 +5468,53 @@ html {
                         return arr;
                     },
 
-                    // 交易明細多選：七種條件可複選；符合多個條件的同一筆明細只計算一次。
+                    // 交易明細多選：納入／排除條件分組篩選；只讀取交易資料，不修改交易內容。
                     transactionSelectionMatches(txn, filter) {
                         if (!txn) return false;
                         if (filter === 'recurring') return this.isRecurringTransaction(txn);
+                        if (filter === 'manual_buy') return txn.action === 'buy' && !this.isRecurringTransaction(txn);
                         if (filter === 'buy') return txn.action === 'buy';
-                        if (filter === 'sell_withdraw') return txn.action === 'sell' || txn.action === 'withdraw';
+                        if (filter === 'sell') return txn.action === 'sell';
+                        if (filter === 'withdraw') return txn.action === 'withdraw';
                         if (filter === 'dividend') return txn.action === 'dividend';
                         if (filter === 'stock_dividend') return txn.action === 'stock_dividend';
                         if (filter === 'sync') return txn.action === 'sync';
+                        if (filter === 'reinvest_yes') return txn.action === 'buy' && !!txn.dividendReinvestment;
+                        if (filter === 'reinvest_no') return txn.action === 'buy' && !txn.dividendReinvestment;
                         return false;
+                    },
+                    transactionSelectionHasValue(value) { return value !== '' && value !== null && value !== undefined && Number.isFinite(Number(value)); },
+                    transactionSelectionMatchesDraft(txn) {
+                        if (!txn) return false;
+                        const f = this.transactionSelectionDraft || {};
+                        const groups = [
+                            { include: f.includeTypes || [], exclude: f.excludeTypes || [] },
+                            { include: f.includeBuyKinds || [], exclude: f.excludeBuyKinds || [] },
+                            { include: f.includeReinvest || [], exclude: f.excludeReinvest || [] }
+                        ];
+                        for (const group of groups) {
+                            if (group.include.length && !group.include.some(k => this.transactionSelectionMatches(txn, k))) return false;
+                            if (group.exclude.some(k => this.transactionSelectionMatches(txn, k))) return false;
+                        }
+                        const date = String(txn.date || '');
+                        if (f.year && date.substring(0, 4) !== String(f.year)) return false;
+                        if (f.dateFrom && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < f.dateFrom)) return false;
+                        if (f.dateTo && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > f.dateTo)) return false;
+                        const amountFiltered = this.transactionSelectionHasValue(f.amountMin) || this.transactionSelectionHasValue(f.amountMax);
+                        if (amountFiltered) {
+                            if (!['buy','sell','withdraw','dividend'].includes(txn.action) || txn.amount === null || txn.amount === undefined || txn.amount === '' || !Number.isFinite(Number(txn.amount))) return false;
+                            const amount = Number(txn.amount);
+                            if (this.transactionSelectionHasValue(f.amountMin) && amount < Number(f.amountMin)) return false;
+                            if (this.transactionSelectionHasValue(f.amountMax) && amount > Number(f.amountMax)) return false;
+                        }
+                        const sharesFiltered = this.transactionSelectionHasValue(f.sharesMin) || this.transactionSelectionHasValue(f.sharesMax);
+                        if (sharesFiltered) {
+                            if (txn.shares === null || txn.shares === undefined || txn.shares === '' || !Number.isFinite(Number(txn.shares))) return false;
+                            const shares = Number(txn.shares);
+                            if (this.transactionSelectionHasValue(f.sharesMin) && shares < Number(f.sharesMin)) return false;
+                            if (this.transactionSelectionHasValue(f.sharesMax) && shares > Number(f.sharesMax)) return false;
+                        }
+                        return true;
                     },
                     get selectedTransactions() {
                         const ids = new Set((this.selectedTransactionIds || []).map(String));
@@ -5496,33 +5536,56 @@ html {
                         this.isTransactionMultiSelect = !this.isTransactionMultiSelect;
                         this.selectedTransactionIds = [];
                         this.transactionSelectionFilters = [];
+                        this.showTransactionSelectionSettings = false;
                     },
                     isTransactionSelected(id) { return id != null && (this.selectedTransactionIds || []).includes(String(id)); },
                     toggleTransactionSelection(id) {
                         if (id == null) return;
-                        this.transactionSelectionFilters = [];
                         const key = String(id), ids = new Set((this.selectedTransactionIds || []).map(String));
                         if (ids.has(key)) ids.delete(key); else ids.add(key);
                         this.selectedTransactionIds = Array.from(ids);
                     },
-                    toggleTransactionSelectionFilter(filter) {
-                        const valid = ['all','recurring','buy','sell_withdraw','dividend','stock_dividend','sync'];
-                        if (!valid.includes(filter)) return;
-                        const current = new Set(this.transactionSelectionFilters || []);
-                        if (filter === 'all') {
-                            this.transactionSelectionFilters = current.has('all') ? [] : ['all'];
-                        } else {
-                            current.delete('all');
-                            if (current.has(filter)) current.delete(filter); else current.add(filter);
-                            this.transactionSelectionFilters = valid.filter(k => current.has(k) && k !== 'all');
-                        }
-                        const filters = this.transactionSelectionFilters || [];
-                        const rows = (this.transactions || []).filter(txn => txn && txn.id != null && (filters.includes('all') || filters.some(f => this.transactionSelectionMatches(txn, f))));
+                    applyTransactionSelectionFilters() {
+                        const f = this.transactionSelectionDraft || {};
+                        if (f.dateFrom && f.dateTo && f.dateFrom > f.dateTo) { this.showMsg('開始日期不可晚於結束日期。'); return; }
+                        if (this.transactionSelectionHasValue(f.amountMin) && this.transactionSelectionHasValue(f.amountMax) && Number(f.amountMin) > Number(f.amountMax)) { this.showMsg('成交總額最低值不可大於最高值。'); return; }
+                        if (this.transactionSelectionHasValue(f.sharesMin) && this.transactionSelectionHasValue(f.sharesMax) && Number(f.sharesMin) > Number(f.sharesMax)) { this.showMsg('股數最低值不可大於最高值。'); return; }
+                        const rows = (this.transactions || []).filter(txn => txn && txn.id != null && this.transactionSelectionMatchesDraft(txn));
                         this.selectedTransactionIds = rows.map(t => String(t.id));
+                        this.transactionSelectionFilters = ['advanced'];
+                        this.showMsg('已依篩選條件選取 ' + rows.length + ' 筆交易。');
                     },
                     isTransactionFilterActive(filter) { return (this.transactionSelectionFilters || []).includes(filter); },
                     selectAllTransactions() { this.transactionSelectionFilters = ['all']; this.selectedTransactionIds = (this.transactions || []).filter(t => t && t.id != null).map(t => String(t.id)); },
                     clearTransactionSelection() { this.selectedTransactionIds = []; this.transactionSelectionFilters = []; },
+                    beginTransactionLongPress(id, event) {
+                        if (id == null || (event && event.button !== undefined && event.button !== 0)) return;
+                        if (event && event.target && event.target.closest && event.target.closest('button,input,select,textarea,a')) return;
+                        this.cancelTransactionLongPress();
+                        this.transactionLongPressTriggered = false;
+                        this.transactionLongPressStart = event ? { x: event.clientX || 0, y: event.clientY || 0, id: String(id) } : { x: 0, y: 0, id: String(id) };
+                        this.transactionLongPressTimer = setTimeout(() => {
+                            this.transactionLongPressTriggered = true;
+                            if (!this.isTransactionMultiSelect) this.isTransactionMultiSelect = true;
+                            const ids = new Set((this.selectedTransactionIds || []).map(String));
+                            ids.add(String(id));
+                            this.selectedTransactionIds = Array.from(ids);
+                            this.transactionSelectionFilters = [];
+                            setTimeout(() => { this.transactionLongPressTriggered = false; }, 1000);
+                        }, 800);
+                    },
+                    moveTransactionLongPress(event) {
+                        if (!this.transactionLongPressStart || !this.transactionLongPressTimer || !event) return;
+                        const dx = (event.clientX || 0) - this.transactionLongPressStart.x;
+                        const dy = (event.clientY || 0) - this.transactionLongPressStart.y;
+                        if (Math.sqrt(dx * dx + dy * dy) > 10) this.cancelTransactionLongPress();
+                    },
+                    endTransactionLongPress() { if (this.transactionLongPressTimer) clearTimeout(this.transactionLongPressTimer); this.transactionLongPressTimer = null; this.transactionLongPressStart = null; },
+                    cancelTransactionLongPress() { if (this.transactionLongPressTimer) clearTimeout(this.transactionLongPressTimer); this.transactionLongPressTimer = null; this.transactionLongPressStart = null; },
+                    handleTransactionCardClick(id) {
+                        if (this.transactionLongPressTriggered) { this.transactionLongPressTriggered = false; return; }
+                        if (this.isTransactionMultiSelect) this.toggleTransactionSelection(id); else this.openTransactionEditor(id);
+                    },
                     requestBatchRecurringChange(value) {
                         if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
                         const selected = this.selectedTransactions;
@@ -7049,7 +7112,7 @@ html {
         </h3>
 
         <p x-show="!isTransactionMultiSelect" class="text-sm font-bold text-blue-600 mb-4 bg-blue-50 p-3 rounded-xl border border-blue-100"><i class="fa-solid fa-circle-info mr-1"></i>明細清單為唯讀摘要。點擊單筆交易可編輯或刪除；修改內容需按「儲存」才會生效。需要統計或批次管理時，請開啟右上方「多選」。</p>
-        <p x-show="isTransactionMultiSelect" x-cloak class="text-sm font-bold text-indigo-700 mb-4 bg-indigo-50 p-3 rounded-xl border border-indigo-100"><i class="fa-solid fa-list-check mr-1"></i>多選模式：可用七種條件組合選取明細，也可直接點選個別卡片。符合多個條件的同一筆只計算一次；統計加權平均成交單價、股數、成交總額及實際總額。</p>
+        <p x-show="isTransactionMultiSelect" x-cloak class="text-sm font-bold text-indigo-700 mb-4 bg-indigo-50 p-3 rounded-xl border border-indigo-100"><i class="fa-solid fa-list-check mr-1"></i>多選模式：可長按明細 0.8 秒加入選取，或展開納入／排除條件篩選；套用後仍可手動增減個別明細。</p>
 
 
         <div :class="isFullscreenHistory ? 'fixed inset-0 z-[110] bg-slate-50 flex flex-col pb-0' : 'relative mt-2'">
@@ -7070,17 +7133,30 @@ html {
 
             <div x-show="isTransactionMultiSelect" x-cloak class="mb-3 shrink-0 rounded-xl border border-blue-200 bg-blue-50 p-3 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <div><div class="font-black text-blue-900" x-text="'已選取 ' + selectedTransactionCount + ' 筆明細'"></div><div class="text-xs text-blue-700 mt-0.5">七種條件可同時選擇；全選為獨立條件</div></div>
-                <button type="button" @click="clearTransactionSelection()" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs sm:text-sm font-bold">清除選取</button>
+                <div><div class="font-black text-blue-900" x-text="'已選取 ' + selectedTransactionCount + ' 筆明細'"></div><div class="text-xs text-blue-700 mt-0.5">長按明細 0.8 秒可直接加入選取；篩選條件可納入或排除</div></div>
+                <div class="flex items-center gap-2">
+                  <button type="button" @click="showTransactionSelectionSettings = !showTransactionSelectionSettings" class="px-3 py-1.5 rounded-lg bg-white border border-blue-200 text-blue-700 text-xs sm:text-sm font-bold"><i class="fa-solid mr-1" :class="showTransactionSelectionSettings ? 'fa-chevron-up' : 'fa-sliders'"></i><span x-text="showTransactionSelectionSettings ? '收合篩選設定' : '展開篩選設定'"></span></button>
+                  <button type="button" @click="clearTransactionSelection()" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs sm:text-sm font-bold">清除選取</button>
+                </div>
               </div>
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <button type="button" @click="toggleTransactionSelectionFilter('all')" :class="isTransactionFilterActive('all')?'bg-blue-700 text-white border-blue-700':'bg-white text-blue-700 border-blue-200'" class="rounded-lg border px-3 py-2 text-xs sm:text-sm font-black">無條件全選</button>
-                <button type="button" @click="toggleTransactionSelectionFilter('recurring')" :class="isTransactionFilterActive('recurring')?'bg-indigo-700 text-white border-indigo-700':'bg-white text-indigo-700 border-indigo-200'" class="rounded-lg border px-3 py-2 text-xs sm:text-sm font-black">定期定額</button>
-                <button type="button" @click="toggleTransactionSelectionFilter('buy')" :class="isTransactionFilterActive('buy')?'bg-red-700 text-white border-red-700':'bg-white text-red-700 border-red-200'" class="rounded-lg border px-3 py-2 text-xs sm:text-sm font-black">買入</button>
-                <button type="button" @click="toggleTransactionSelectionFilter('sell_withdraw')" :class="isTransactionFilterActive('sell_withdraw')?'bg-teal-700 text-white border-teal-700':'bg-white text-teal-700 border-teal-200'" class="rounded-lg border px-3 py-2 text-xs sm:text-sm font-black">賣出／提領</button>
-                <button type="button" @click="toggleTransactionSelectionFilter('dividend')" :class="isTransactionFilterActive('dividend')?'bg-amber-700 text-white border-amber-700':'bg-white text-amber-700 border-amber-200'" class="rounded-lg border px-3 py-2 text-xs sm:text-sm font-black">配息</button>
-                <button type="button" @click="toggleTransactionSelectionFilter('stock_dividend')" :class="isTransactionFilterActive('stock_dividend')?'bg-emerald-700 text-white border-emerald-700':'bg-white text-emerald-700 border-emerald-200'" class="rounded-lg border px-3 py-2 text-xs sm:text-sm font-black">配股</button>
-                <button type="button" @click="toggleTransactionSelectionFilter('sync')" :class="isTransactionFilterActive('sync')?'bg-purple-700 text-white border-purple-700':'bg-white text-purple-700 border-purple-200'" class="rounded-lg border px-3 py-2 text-xs sm:text-sm font-black">調帳</button>
+              <div x-show="showTransactionSelectionSettings" x-transition class="rounded-lg border border-blue-100 bg-white p-3 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2"><div class="font-black text-slate-800">納入條件 <span class="text-xs font-medium text-slate-500">同組任一符合；不同組需同時符合</span></div><button type="button" @click="selectAllTransactions()" class="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-black text-white">無條件全選</button></div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="rounded-lg bg-slate-50 p-2"><div class="text-xs font-black text-slate-700 mb-2">交易類型（納入）</div><div class="grid grid-cols-2 gap-2 text-xs">
+                    <label><input type="checkbox" value="buy" x-model="transactionSelectionDraft.includeTypes"> 買入</label><label><input type="checkbox" value="sell" x-model="transactionSelectionDraft.includeTypes"> 賣出</label><label><input type="checkbox" value="withdraw" x-model="transactionSelectionDraft.includeTypes"> 提領</label><label><input type="checkbox" value="dividend" x-model="transactionSelectionDraft.includeTypes"> 配息</label><label><input type="checkbox" value="stock_dividend" x-model="transactionSelectionDraft.includeTypes"> 配股</label><label><input type="checkbox" value="sync" x-model="transactionSelectionDraft.includeTypes"> 調帳</label>
+                  </div></div>
+                  <div class="rounded-lg bg-slate-50 p-2"><div class="text-xs font-black text-slate-700 mb-2">買入類型（納入）</div><div class="space-y-2 text-xs"><label class="block"><input type="checkbox" value="recurring" x-model="transactionSelectionDraft.includeBuyKinds"> 定期定額</label><label class="block"><input type="checkbox" value="manual_buy" x-model="transactionSelectionDraft.includeBuyKinds"> 一般手動買入</label></div></div>
+                  <div class="rounded-lg bg-slate-50 p-2"><div class="text-xs font-black text-slate-700 mb-2">配息再投入（納入）</div><div class="space-y-2 text-xs"><label class="block"><input type="checkbox" value="reinvest_yes" x-model="transactionSelectionDraft.includeReinvest"> 有標記配息再投入</label><label class="block"><input type="checkbox" value="reinvest_no" x-model="transactionSelectionDraft.includeReinvest"> 未標記配息再投入</label></div></div>
+                </div>
+                <div class="border-t pt-3"><div class="font-black text-rose-700 mb-2">排除條件 <span class="text-xs font-medium text-slate-500">符合任一項即排除</span></div><div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="rounded-lg bg-rose-50/60 p-2"><div class="text-xs font-black text-rose-700 mb-2">排除交易類型</div><div class="grid grid-cols-2 gap-2 text-xs"><label><input type="checkbox" value="buy" x-model="transactionSelectionDraft.excludeTypes"> 買入</label><label><input type="checkbox" value="sell" x-model="transactionSelectionDraft.excludeTypes"> 賣出</label><label><input type="checkbox" value="withdraw" x-model="transactionSelectionDraft.excludeTypes"> 提領</label><label><input type="checkbox" value="dividend" x-model="transactionSelectionDraft.excludeTypes"> 配息</label><label><input type="checkbox" value="stock_dividend" x-model="transactionSelectionDraft.excludeTypes"> 配股</label><label><input type="checkbox" value="sync" x-model="transactionSelectionDraft.excludeTypes"> 調帳</label></div></div>
+                  <div class="rounded-lg bg-rose-50/60 p-2"><div class="text-xs font-black text-rose-700 mb-2">排除買入類型</div><div class="space-y-2 text-xs"><label class="block"><input type="checkbox" value="recurring" x-model="transactionSelectionDraft.excludeBuyKinds"> 定期定額</label><label class="block"><input type="checkbox" value="manual_buy" x-model="transactionSelectionDraft.excludeBuyKinds"> 一般手動買入</label></div></div>
+                  <div class="rounded-lg bg-rose-50/60 p-2"><div class="text-xs font-black text-rose-700 mb-2">排除配息再投入</div><div class="space-y-2 text-xs"><label class="block"><input type="checkbox" value="reinvest_yes" x-model="transactionSelectionDraft.excludeReinvest"> 有標記配息再投入</label><label class="block"><input type="checkbox" value="reinvest_no" x-model="transactionSelectionDraft.excludeReinvest"> 未標記配息再投入</label></div></div>
+                </div></div>
+                <div class="border-t pt-3"><div class="font-black text-slate-800 mb-2">時間範圍</div><div class="grid grid-cols-1 sm:grid-cols-3 gap-2"><label class="text-xs text-slate-600">指定年度<input type="number" min="1900" max="2200" placeholder="例如 2026" x-model="transactionSelectionDraft.year" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"></label><label class="text-xs text-slate-600">開始日期<input type="date" x-model="transactionSelectionDraft.dateFrom" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"></label><label class="text-xs text-slate-600">結束日期<input type="date" x-model="transactionSelectionDraft.dateTo" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"></label></div></div>
+                <div class="border-t pt-3"><div class="font-black text-slate-800 mb-2">成交總額範圍（不含費用）</div><div class="grid grid-cols-2 gap-2"><label class="text-xs text-slate-600">最低金額<input type="number" min="0" step="any" placeholder="不限" x-model="transactionSelectionDraft.amountMin" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"></label><label class="text-xs text-slate-600">最高金額<input type="number" min="0" step="any" placeholder="不限" x-model="transactionSelectionDraft.amountMax" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"></label></div><p class="mt-1 text-[11px] text-slate-500">僅篩選買入、賣出、提領及配息；配股與調帳沒有一般成交總額，不會被視為 0 元。</p></div>
+                <div class="border-t pt-3"><div class="font-black text-slate-800 mb-2">股數範圍</div><div class="grid grid-cols-2 gap-2"><label class="text-xs text-slate-600">最低股數<input type="number" step="any" placeholder="不限" x-model="transactionSelectionDraft.sharesMin" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"></label><label class="text-xs text-slate-600">最高股數<input type="number" step="any" placeholder="不限" x-model="transactionSelectionDraft.sharesMax" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"></label></div><p class="mt-1 text-[11px] text-slate-500">沒有股數資料的交易不會被當成 0 股；配股可依股數篩選。</p></div>
+                <div class="flex flex-wrap justify-end gap-2"><button type="button" @click="transactionSelectionDraft = { includeTypes: [], excludeTypes: [], includeBuyKinds: [], excludeBuyKinds: [], includeReinvest: [], excludeReinvest: [], year: '', dateFrom: '', dateTo: '', amountMin: '', amountMax: '', sharesMin: '', sharesMax: '' }" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600">重設條件</button><button type="button" @click="applyTransactionSelectionFilters()" class="rounded-lg bg-blue-700 px-4 py-2 text-xs font-black text-white">套用條件並選取</button></div>
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div class="rounded-lg bg-white border p-2 min-w-0"><div class="text-[11px] text-slate-500">加權平均成交單價</div><div class="font-black text-slate-900 text-sm" x-text="selectedWeightedAveragePrice === null ? '—' : formatMoney(selectedWeightedAveragePrice) + ' 元／股'"></div></div>
@@ -7113,7 +7189,7 @@ html {
 
                   <div x-show="expandedYears.includes(group.year)" x-transition class="mt-3 space-y-3 pl-2 sm:pl-4 border-l-2 border-indigo-100 ml-4">
                     <template x-for="txn in group.txns" :key="txn.id">
-                      <div role="button" tabindex="0" @click="isTransactionMultiSelect ? toggleTransactionSelection(txn.id) : openTransactionEditor(txn.id)" @keydown.enter.prevent="isTransactionMultiSelect ? toggleTransactionSelection(txn.id) : openTransactionEditor(txn.id)" @keydown.space.prevent="isTransactionMultiSelect ? toggleTransactionSelection(txn.id) : openTransactionEditor(txn.id)" :aria-pressed="isTransactionMultiSelect ? isTransactionSelected(txn.id) : null" class="w-full text-left p-3.5 sm:p-4 rounded-xl border shadow-sm hover:border-blue-300 hover:shadow-md transition-all focus:outline-none focus:ring-2 focus:ring-blue-300 cursor-pointer" :class="isTransactionMultiSelect && isTransactionSelected(txn.id) ? 'border-blue-400 bg-blue-50/70 ring-2 ring-blue-100' : 'border-slate-200 bg-white'">
+                      <div role="button" tabindex="0" @pointerdown="beginTransactionLongPress(txn.id, $event)" @pointermove="moveTransactionLongPress($event)" @pointerup="endTransactionLongPress()" @pointercancel="cancelTransactionLongPress()" @click="handleTransactionCardClick(txn.id)" @keydown.enter.prevent="handleTransactionCardClick(txn.id)" @keydown.space.prevent="handleTransactionCardClick(txn.id)" :aria-pressed="isTransactionMultiSelect ? isTransactionSelected(txn.id) : null" class="w-full text-left p-3.5 sm:p-4 rounded-xl border shadow-sm hover:border-blue-300 hover:shadow-md transition-all focus:outline-none focus:ring-2 focus:ring-blue-300 cursor-pointer" :class="isTransactionMultiSelect && isTransactionSelected(txn.id) ? 'border-blue-400 bg-blue-50/70 ring-2 ring-blue-100' : 'border-slate-200 bg-white'">
                         <div class="flex items-center justify-between gap-3 mb-3">
                           <div class="flex items-center gap-2 min-w-0">
                             <span x-show="isTransactionMultiSelect" x-cloak class="shrink-0 flex items-center justify-center">
