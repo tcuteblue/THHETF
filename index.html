@@ -258,13 +258,17 @@ html {
                 <template x-if="savedAccountRestorePending && currentAccountId">
                     <div class="space-y-4">
                         <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                            <div class="font-black text-amber-900"><i class="fa-solid fa-cloud-arrow-down mr-2"></i>等待下載帳號雲端資料</div>
-                            <p class="mt-2 text-sm leading-relaxed text-amber-900">目前裝置沒有這個帳號的本機資料，但登入狀態仍有效。網路或雲端暫時無法讀取時，不需要重新輸入密碼；可以在恢復連線後再次下載。</p>
+                            <div class="font-black text-amber-900" x-text="currentAccountType === 'general' ? '此裝置尚無本機帳本資料' : (currentAccountType === 'coview' ? '目前暫時無法載入共看資料' : '此進階帳號需要重新驗證')"></div>
+                            <p x-show="currentAccountType === 'general'" class="mt-2 text-sm leading-relaxed text-amber-900">為保護原裝置資料，一般帳號不會在新裝置自動取回其他裝置的帳本。請先匯入自己的本機備份，或建立空白本機帳本；取消則先登出。</p>
+                            <p x-show="currentAccountType === 'coview'" class="mt-2 text-sm leading-relaxed text-amber-900">共看帳號需要讀取最新資料，目前暫時無法連線；本機若有先前快取，會以唯讀方式保留。</p>
+                            <p x-show="currentAccountType === 'advanced'" class="mt-2 text-sm leading-relaxed text-amber-900">此帳號已升級為進階帳號，請先完成進階模式密碼驗證。</p>
                         </div>
                         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
                             目前登入帳號：<strong x-text="primaryAccountName || currentAccountName"></strong>
                         </div>
-                        <button @click="retrySavedAccountRestore()" :disabled="accountManagerBusy" class="w-full rounded-xl bg-blue-600 px-4 py-3 font-black text-white hover:bg-blue-700 disabled:opacity-50"><i class="fa-solid fa-cloud-arrow-down mr-2"></i>重新下載雲端帳本</button>
+                        <button x-show="currentAccountType === 'general'" @click="startEmptyGeneralLocalAccount()" :disabled="accountManagerBusy" class="w-full rounded-xl bg-blue-600 px-4 py-3 font-black text-white">建立空白本機帳本</button>
+                        <button x-show="currentAccountType === 'coview'" @click="retrySavedAccountRestore()" :disabled="accountManagerBusy" class="w-full rounded-xl bg-blue-600 px-4 py-3 font-black text-white">重新載入共看資料</button>
+                        <button x-show="currentAccountType === 'advanced'" @click="openAdvancedPasswordModal()" class="w-full rounded-xl bg-blue-600 px-4 py-3 font-black text-white">驗證進階模式</button>
                         <button @click="logoutAccount()" :disabled="accountManagerBusy" class="w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 font-bold text-amber-800 hover:bg-amber-100">登出並切換使用者</button>
                         <div x-show="accountManagerBusy" class="flex items-center justify-center gap-2 py-2 text-sm font-bold text-slate-500"><i class="fa-solid fa-spinner fa-spin"></i><span x-text="accountMessage || '處理中……'"></span></div>
                         <div x-show="accountMessage && !accountManagerBusy" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-bold leading-relaxed text-slate-700" x-text="accountMessage"></div>
@@ -277,15 +281,16 @@ html {
                         <div class="space-y-3">
                             <div class="rounded-2xl border border-blue-100 bg-blue-50 p-4">
                                 <div class="flex items-center gap-2 text-sm font-bold text-blue-800"><i class="fa-solid fa-circle-check"></i>目前登入帳號</div>
-                                <div class="mt-1 break-words text-lg font-black text-slate-900" x-text="primaryAccountName || currentAccountName"></div>
+                                <div class="mt-1 break-words text-lg font-black text-slate-900" x-text="currentAccountName || primaryAccountName"></div>
+                                <p class="mt-1 text-xs font-bold text-blue-800" x-text="accountTypeLabel(currentAccountType) + (currentAccountType === 'coview' ? (coviewEditMode ? '・管理者編輯中' : '・唯讀') : '')"></p>
                                 <p class="mt-1 text-xs leading-relaxed text-blue-800">此裝置會保留登入狀態，下次開啟程式不必重新輸入帳密。</p>
                             </div>
-                            <button @click="showAccountManagerScreen('rename')" class="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left hover:bg-slate-50">
+                            <button x-show="currentAccountType !== 'coview'" @click="showAccountManagerScreen('rename')" class="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left hover:bg-slate-50">
                                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700"><i class="fa-solid fa-user-pen"></i></span>
                                 <span class="min-w-0 flex-1"><strong class="block text-sm text-slate-900">修改帳號名稱</strong><span class="mt-0.5 block text-xs text-slate-500">更改顯示名稱，不影響原有帳本資料</span></span>
                                 <i class="fa-solid fa-chevron-right text-slate-400"></i>
                             </button>
-                            <button @click="showAccountManagerScreen('password')" class="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left hover:bg-slate-50">
+                            <button x-show="currentAccountType !== 'coview'" @click="showAccountManagerScreen('password')" class="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left hover:bg-slate-50">
                                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700"><i class="fa-solid fa-key"></i></span>
                                 <span class="min-w-0 flex-1"><strong class="block text-sm text-slate-900">修改登入密碼</strong><span class="mt-0.5 block text-xs text-slate-500">設定新的帳號登入密碼，位數不限</span></span>
                                 <i class="fa-solid fa-chevron-right text-slate-400"></i>
@@ -295,6 +300,25 @@ html {
                                 <span class="min-w-0 flex-1"><strong class="block text-sm text-amber-900">切換／載入其他帳號</strong><span class="mt-0.5 block text-xs text-amber-800">登出目前帳號後，可選擇載入或建立其他帳號；原有資料會保留</span></span>
                                 <i class="fa-solid fa-chevron-right text-amber-500"></i>
                             </button>
+                            <div x-show="currentAccountType === 'advanced' && isAdvancedMode()" class="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50 p-3">
+                                <div class="text-sm font-black text-indigo-900">共看帳號管理</div>
+                                <p class="text-xs leading-relaxed text-indigo-800">建立供家人唯讀登入的帳號，或將既有一般帳號轉為共看帳號；編輯權限由這個個人進階帳號管理。</p>
+                                <button @click="openCoviewCreateModal()" class="w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-black text-white">建立共看帳號</button>
+                                <button @click="openCoviewConvertModal()" class="w-full rounded-lg border border-indigo-200 bg-white px-3 py-2.5 text-sm font-bold text-indigo-800">轉換既有一般帳號</button>
+                            </div>
+                            <div x-show="currentAccountType === 'coview'" class="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                                <p class="text-sm leading-relaxed text-slate-700" x-text="coviewEditMode ? '已通過個人進階帳號驗證，可編輯這個共看帳號。' : '共看帳號目前為唯讀。若要編輯，請從設定頁面的隱藏進階入口驗證管理者身分。'"></p>
+                                <p class="text-xs text-slate-500" x-text="'雲端最後更新：' + (accountCloudUpdatedAt ? formatAccountTimestamp(accountCloudUpdatedAt) : '尚無更新時間')"></p>
+                                <button @click="manualRefreshCoview()" :disabled="coviewHistoryBusy || accountManagerBusy" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-700">重新整理共看資料</button>
+                                <button x-show="coviewEditMode" @click="loadCoviewHistory()" :disabled="coviewHistoryBusy" class="w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-black text-white" x-text="coviewHistoryBusy ? '讀取歷史版本…' : '查看／還原歷史版本'"></button>
+                                <div x-show="coviewHistoryMessage" class="text-xs font-bold text-slate-600" x-text="coviewHistoryMessage"></div>
+                                <template x-for="item in coviewHistoryItems" :key="item.fileId">
+                                    <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
+                                        <div class="min-w-0 flex-1"><div class="truncate text-xs font-bold text-slate-800" x-text="item.label"></div><div class="text-xs text-slate-500" x-text="formatAccountTimestamp(item.modifiedAt)"></div></div>
+                                        <button @click="restoreCoviewHistory(item)" :disabled="coviewHistoryBusy" class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-black text-white">還原</button>
+                                    </div>
+                                </template>
+                            </div>
                         </div>
                     </template>
 
@@ -460,6 +484,38 @@ html {
             </div>
         </div>
 
+
+        <div x-show="showCoviewCreateModal" x-cloak class="fixed inset-0 z-[282] flex items-center justify-center bg-slate-950/60 p-4" x-transition>
+            <div class="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
+                <h3 class="mb-2 text-xl font-black text-slate-900">建立共看帳號</h3>
+                <p class="mb-4 text-sm leading-relaxed text-slate-600">家人使用相同帳號名稱與密碼登入後只能檢視；編輯權限由你的個人進階帳號管理。</p>
+                <label class="mb-1 block text-sm font-bold">共看帳號名稱</label><input x-model="coviewNameInput" maxlength="40" class="mb-3 w-full rounded-xl border border-slate-300 px-4 py-3" placeholder="輸入新帳號名稱">
+                <label class="mb-1 block text-sm font-bold">登入密碼</label><input x-model="coviewPasswordInput" type="password" class="mb-3 w-full rounded-xl border border-slate-300 px-4 py-3" placeholder="設定帳號密碼">
+                <label class="mb-1 block text-sm font-bold">再次輸入密碼</label><input x-model="coviewPasswordConfirmInput" type="password" class="mb-3 w-full rounded-xl border border-slate-300 px-4 py-3" placeholder="再次輸入密碼">
+                <div x-show="coviewCreateMessage" class="mb-3 rounded-lg bg-slate-50 p-3 text-sm font-bold text-slate-700" x-text="coviewCreateMessage"></div>
+                <div class="flex gap-2"><button @click="showCoviewCreateModal=false" :disabled="coviewCreateBusy" class="flex-1 rounded-xl bg-slate-100 px-4 py-3 font-bold text-slate-600">取消</button><button @click="createCoviewAccount()" :disabled="coviewCreateBusy" class="flex-1 rounded-xl bg-indigo-600 px-4 py-3 font-black text-white" x-text="coviewCreateBusy ? '建立中…' : '建立帳號'"></button></div>
+            </div>
+        </div>
+        <div x-show="showCoviewConvertModal" x-cloak class="fixed inset-0 z-[283] flex items-center justify-center bg-slate-950/60 p-4" x-transition>
+            <div class="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
+                <h3 class="mb-2 text-xl font-black text-slate-900">轉換既有一般帳號</h3>
+                <p class="mb-4 text-sm leading-relaxed text-slate-600">輸入既有一般帳號及密碼。系統會檢查版本並保存轉換前快照；帳號 ID、名稱、密碼和資料均保留。</p>
+                <label class="mb-1 block text-sm font-bold">既有帳號名稱</label><input x-model="coviewConvertNameInput" maxlength="40" class="mb-3 w-full rounded-xl border border-slate-300 px-4 py-3" placeholder="輸入原帳號名稱">
+                <label class="mb-1 block text-sm font-bold">既有帳號密碼</label><input x-model="coviewConvertPasswordInput" type="password" class="mb-3 w-full rounded-xl border border-slate-300 px-4 py-3" placeholder="輸入原帳號密碼">
+                <div x-show="coviewConvertMessage" class="mb-3 rounded-lg bg-slate-50 p-3 text-sm font-bold text-slate-700" x-text="coviewConvertMessage"></div>
+                <div class="flex gap-2"><button @click="showCoviewConvertModal=false" :disabled="coviewConvertBusy" class="flex-1 rounded-xl bg-slate-100 px-4 py-3 font-bold text-slate-600">取消</button><button @click="convertExistingToCoview()" :disabled="coviewConvertBusy" class="flex-1 rounded-xl bg-indigo-600 px-4 py-3 font-black text-white" x-text="coviewConvertBusy ? '檢查並轉換…' : '確認轉換'"></button></div>
+            </div>
+        </div>
+        <div x-show="showCoviewManagerAuthModal" x-cloak class="fixed inset-0 z-[284] flex items-center justify-center bg-slate-950/60 p-4" x-transition>
+            <div class="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
+                <h3 class="mb-2 text-xl font-black text-slate-900">驗證共看帳號管理者</h3>
+                <p class="mb-4 text-sm leading-relaxed text-slate-600">請輸入你自己的個人進階帳號及登入密碼。驗證成功後，這次登入期間可編輯；家人登入仍維持唯讀，不需要裝置核准。</p>
+                <label class="mb-1 block text-sm font-bold">個人進階帳號名稱</label><input x-model="coviewManagerNameInput" maxlength="40" class="mb-3 w-full rounded-xl border border-slate-300 px-4 py-3" placeholder="輸入你的個人進階帳號">
+                <label class="mb-1 block text-sm font-bold">個人進階帳號密碼</label><input x-model="coviewManagerPasswordInput" type="password" @keydown.enter.prevent="authorizeCoviewEdit()" class="mb-3 w-full rounded-xl border border-slate-300 px-4 py-3" placeholder="輸入個人進階帳號密碼">
+                <div x-show="coviewManagerMessage" class="mb-3 rounded-lg bg-slate-50 p-3 text-sm font-bold text-slate-700" x-text="coviewManagerMessage"></div>
+                <div class="flex gap-2"><button @click="showCoviewManagerAuthModal=false; coviewManagerPasswordInput=''" :disabled="coviewManagerBusy" class="flex-1 rounded-xl bg-slate-100 px-4 py-3 font-bold text-slate-600">取消</button><button @click="authorizeCoviewEdit()" :disabled="coviewManagerBusy" class="flex-1 rounded-xl bg-indigo-600 px-4 py-3 font-black text-white" x-text="coviewManagerBusy ? '驗證中…' : '驗證並開啟編輯'"></button></div>
+            </div>
+        </div>
         <div x-show="showAdvancedPasswordModal" x-cloak class="fixed inset-0 z-[270] flex items-center justify-center bg-slate-950/60 p-4" x-transition>
             <div class="glass-card w-full max-w-sm rounded-3xl p-6 shadow-2xl">
                 <h3 class="mb-2 text-xl font-black text-slate-900"><i class="fa-solid fa-lock mr-2 text-blue-600"></i>進入進階模式</h3>
@@ -890,6 +946,29 @@ html {
                     accountNewPasswordConfirmInput: '',
                     accountPasswordChangeMessage: '',
                     advancedModeEnabled: false,
+                    advancedAuthToken: '',
+                    currentAccountType: 'general',
+                    coviewEditMode: false,
+                    coviewManagerAuth: null,
+                    showCoviewCreateModal: false,
+                    coviewNameInput: '',
+                    coviewPasswordInput: '',
+                    coviewPasswordConfirmInput: '',
+                    coviewCreateMessage: '',
+                    coviewCreateBusy: false,
+                    showCoviewConvertModal: false,
+                    coviewConvertNameInput: '',
+                    coviewConvertPasswordInput: '',
+                    coviewConvertMessage: '',
+                    coviewConvertBusy: false,
+                    showCoviewManagerAuthModal: false,
+                    coviewManagerNameInput: '',
+                    coviewManagerPasswordInput: '',
+                    coviewManagerMessage: '',
+                    coviewManagerBusy: false,
+                    coviewHistoryItems: [],
+                    coviewHistoryBusy: false,
+                    coviewHistoryMessage: '',
                     settingsSecretTapCount: 0,
                     settingsSecretTapTimer: null,
                     showAdvancedPasswordModal: false,
@@ -1208,7 +1287,9 @@ html {
                         this.saveObserverAccounts();
                     },
                     isObserverReadOnly() {
-                        return this.currentAccountIsObserver === true && this.observerEditMode !== true;
+                        const legacyObserver = this.currentAccountIsObserver === true && this.observerEditMode !== true;
+                        const coviewReadOnly = this.currentAccountType === 'coview' && this.coviewEditMode !== true;
+                        return legacyObserver || coviewReadOnly;
                     },
                     openAccountSwitcher(location = 'home') {
                         if (!this.isAdvancedMode() || !this.currentAccountId) return;
@@ -1569,6 +1650,8 @@ html {
                         }
                         const payload = { etfs: this.etfs, global: { ...this.globalSettings } };
                         delete payload.global.cloudBackupStatus;
+                        // 共看帳號的裝置顯示偏好不屬於投資資料，管理者寫入雲端時也不得同步此欄位。
+                        if (this.currentAccountType === 'coview') delete payload.global.hideInstallBtn;
                         if (this.currentAccountId) {
                             payload.accountId = this.currentAccountId;
                             payload.accountName = this.currentAccountName;
@@ -1594,6 +1677,7 @@ html {
                         if (!account || !account.id || !token) throw new Error('雲端沒有回傳有效的裝置登入憑證。');
                         this.currentAccountId = String(account.id);
                         this.currentAccountName = String(account.name || '');
+                        this.setCurrentAccountType(account.accountType || 'general', this.currentAccountId);
                         this.accountSessionToken = String(token);
                         localStorage.setItem(this.getAccountSessionKey(this.currentAccountId), this.accountSessionToken);
                         localStorage.setItem('THH_ETF_ACTIVE_ACCOUNT_ID', this.currentAccountId);
@@ -1646,6 +1730,9 @@ html {
                         this.accountSessionToken = '';
                         this.currentAccountId = '';
                         this.currentAccountName = '';
+                        this.currentAccountType = 'general';
+                        this.coviewEditMode = false;
+                        this.coviewManagerAuth = null;
                         this.currentAccountIsObserver = false;
                         this.observerEditMode = false;
                     },
@@ -1668,12 +1755,14 @@ html {
                         if (savedId && savedToken) {
                             this.currentAccountId = savedId;
                             this.currentAccountName = savedName;
+                            this.setCurrentAccountType(localStorage.getItem(`THH_ETF_ACCOUNT_TYPE__${savedId}`) || 'general', savedId);
                             this.accountSessionToken = savedToken;
                             // 只驗證本裝置 session 是否仍有效，不讀取帳本、不做版本比對。
                             // 一般模式即使 GAS 暫時連不上，也允許先使用已存在的本機資料。
                             if (navigator.onLine) {
                                 try {
-                                    await this.accountApi('etf_validate_account_session', { accountId: savedId });
+                                    const validated = await this.accountApi('etf_validate_account_session', { accountId: savedId });
+                                    this.setCurrentAccountType(validated.account?.accountType || localStorage.getItem(`THH_ETF_ACCOUNT_TYPE__${savedId}`) || 'general', savedId);
                                 } catch (sessionError) {
                                     const reason = String(sessionError?.message || sessionError || '');
                                     if (/登入狀態已失效|登入憑證不存在|雲端找不到這個帳號/.test(reason)) {
@@ -1685,6 +1774,24 @@ html {
                                     }
                                     console.warn('目前無法確認雲端 session；先保留本機資料：', sessionError);
                                 }
+                            }
+                            if (this.currentAccountType === 'advanced' && (!this.isAdvancedMode() || !this.hasValidAdvancedAuthToken())) {
+                                this.showAccountManager = true;
+                                this.accountManagerView = 'overview';
+                                this.savedAccountRestorePending = true;
+                                this.showAdvancedPasswordModal = true;
+                                this.advancedPasswordMessage = '此帳號已升級為進階帳號，請先驗證進階模式。';
+                                return;
+                            }
+                            if (this.currentAccountType === 'coview' && navigator.onLine) {
+                                try {
+                                    const cloudView = await this.accountApi('etf_load_account', { accountId: savedId });
+                                    if (!cloudView?.data?.etfs) throw new Error('共看帳號雲端資料格式不完整。');
+                                    this.activateAccount(cloudView.account, cloudView.data);
+                                    this.coviewEditMode = false;
+                                    this.coviewManagerAuth = null;
+                                    return;
+                                } catch (coviewLoadError) { console.warn('共看帳號雲端載入暫時失敗，將使用本機快取唯讀顯示：', coviewLoadError); }
                             }
                             const localRaw = localStorage.getItem(this.getAccountStorageKey(savedId));
                             if (localRaw) {
@@ -1708,7 +1815,7 @@ html {
 
                                     // 一般模式：本機已有資料時不比對、不下載雲端帳本；只在本機無資料時才拉取。
                                     // 進階模式：照原規格執行啟動時雲端版本比對。
-                                    if (this.isAdvancedMode()) {
+                                    if (this.currentAccountType === 'advanced' && this.isAdvancedMode()) {
                                         await this.refreshActiveAccountFromCloud();
                                     } else if (meta.dirty) {
                                         this.queueAutoCloudBackup(3000);
@@ -1718,7 +1825,14 @@ html {
                                     console.warn('自動載入本機帳號資料失敗，將嘗試雲端還原：', localError);
                                 }
                             }
-                            // 沒有這個帳號的本機資料時，無論模式都自動下載雲端備份；不把其他帳號資料帶入。
+                            // 一般帳號新裝置沒有本機資料時，絕不自動下載雲端資料；由使用者選擇是否建立空白本機帳本。
+                            if (this.currentAccountType === 'general') {
+                                this.savedAccountRestorePending = true;
+                                this.showAccountManager = true;
+                                this.accountManagerView = 'overview';
+                                this.accountMessage = '此裝置尚無這個帳號的本機資料。為保護原裝置資料，不會自動載入其他裝置的帳本。';
+                                return;
+                            }
                             try {
                                 const loaded = await this.accountApi('etf_load_account', { accountId: savedId });
                                 if (!loaded || !loaded.data || !loaded.account) throw new Error('找不到可還原的雲端帳本。');
@@ -1761,17 +1875,29 @@ html {
                         ];
                         const requestedAccountId = String(payload?.__accountId || payload?.accountId || this.currentAccountId || '');
                         const isCurrentObserverReadOnly = this.isObserverReadOnly() && requestedAccountId === String(this.currentAccountId || '');
-                        if (isCurrentObserverReadOnly && ['etf_backup_account', 'etf_rename_account', 'etf_change_account_password', 'etf_logout_account'].includes(action)) {
+                        if (isCurrentObserverReadOnly && ['etf_backup_account', 'etf_rename_account', 'etf_change_account_password'].includes(action)) {
                             throw new Error('目前檢視帳號為唯讀模式，請先開啟編輯模式。');
                         }
                         const { __sessionToken, __accountId, ...apiPayload } = payload || {};
                         const body = { action, ...apiPayload };
-                        if (protectedActions.includes(action)) {
+                        const advancedToken = this.hasValidAdvancedAuthToken() ? this.getAdvancedAuthToken() : '';
+                        if (advancedToken) body.advancedToken = advancedToken;
+                        if (this.currentAccountType === 'advanced' && this.isAdvancedMode() && this.currentAccountId && this.accountSessionToken) {
+                            body.managerAccountId = this.currentAccountId;
+                            body.managerDeviceId = this.getAccountDeviceId();
+                            body.managerSessionToken = this.accountSessionToken;
+                        }
+                        if (this.currentAccountType === 'coview' && this.coviewEditMode && this.coviewManagerAuth) {
+                            body.managerAccountId = this.coviewManagerAuth.accountId;
+                            body.managerDeviceId = this.coviewManagerAuth.deviceId;
+                            body.managerSessionToken = this.coviewManagerAuth.sessionToken;
+                        }
+                        if (protectedActions.includes(action) || action === 'etf_upgrade_account') {
                             const requestAccountId = String(__accountId || body.accountId || this.currentAccountId || '');
                             const token = __sessionToken || (requestAccountId === String(this.currentAccountId) ? this.accountSessionToken : '') || this.getStoredAccountSessionToken(requestAccountId);
                             if (!requestAccountId || !token) throw new Error('本裝置尚未載入帳號，請先輸入帳號密碼。');
                             body.accountId = body.accountId || requestAccountId;
-                            body.deviceId = this.getAccountDeviceId();
+                            body.deviceId = body.deviceId || this.getAccountDeviceId();
                             body.sessionToken = token;
                         }
                         const response = await fetch(this.gasUrl, {
@@ -1840,14 +1966,24 @@ html {
                             ...(parsed.global || {}), cloudBackupStatus: ''
                         };
                         delete this.globalSettings.cloudBackupStatus;
+                        // 共看帳號的畫面顯示偏好只保存在本裝置，不寫回共用雲端資料。
+                        if (this.currentAccountType === 'coview' && this.currentAccountId) {
+                            try {
+                                const localPrefs = JSON.parse(localStorage.getItem(`THH_ETF_COVIEW_PREFS__${this.currentAccountId}`) || '{}');
+                                if (typeof localPrefs.hideInstallBtn === 'boolean') this.globalSettings.hideInstallBtn = localPrefs.hideInstallBtn;
+                            } catch (e) {}
+                        }
                         this.currentView = 'home';
                         this.activeETF = null;
                     },
                     activateAccountLocal(account, fallbackData = null) {
                         const accountId = String(account?.id || '');
                         if (!accountId) throw new Error('雲端沒有回傳有效的帳號 ID。');
+                        const previousActiveId = String(this.currentAccountId || '');
                         this.currentAccountId = accountId;
                         this.currentAccountName = account.name || this.currentAccountName || '';
+                        this.setCurrentAccountType(account.accountType || localStorage.getItem(`THH_ETF_ACCOUNT_TYPE__${accountId}`) || 'general', accountId);
+                        if (previousActiveId !== accountId && this.currentAccountType === 'coview') { this.coviewEditMode = false; this.coviewManagerAuth = null; }
                         this.currentAccountIsObserver = false;
                         this.observerEditMode = false;
                         this.setPrimaryAccount({ id: accountId, name: this.currentAccountName });
@@ -1889,8 +2025,31 @@ html {
                         this.fetchHomePrices();
                     },
                     isAdvancedMode() { return this.advancedModeEnabled === true; },
+                    accountTypeLabel(type) { return type === 'advanced' ? '進階帳號' : (type === 'coview' ? '共看帳號' : '一般帳號'); },
+                    setCurrentAccountType(type, accountId = this.currentAccountId) {
+                        const normalized = ['general', 'advanced', 'coview'].includes(String(type || '')) ? String(type) : 'general';
+                        this.currentAccountType = normalized;
+                        if (accountId) { try { localStorage.setItem(`THH_ETF_ACCOUNT_TYPE__${accountId}`, normalized); } catch (e) {} }
+                        if (normalized !== 'coview') { this.coviewEditMode = false; this.coviewManagerAuth = null; }
+                    },
+                    getAdvancedAuthToken() {
+                        if (this.advancedAuthToken) return this.advancedAuthToken;
+                        try { this.advancedAuthToken = localStorage.getItem('THH_ETF_ADVANCED_AUTH_TOKEN') || ''; } catch (e) {}
+                        return this.advancedAuthToken;
+                    },
+                    hasValidAdvancedAuthToken() {
+                        const token = String(this.getAdvancedAuthToken() || '');
+                        const expiry = Number(token.split('.')[0]);
+                        if (!token || !Number.isFinite(expiry) || expiry <= Date.now() + 5000) {
+                            this.advancedAuthToken = '';
+                            try { localStorage.removeItem('THH_ETF_ADVANCED_AUTH_TOKEN'); } catch (e) {}
+                            return false;
+                        }
+                        return true;
+                    },
                     applyModeUI() {
                         this.advancedModeEnabled = localStorage.getItem(ETF_ADVANCED_MODE_KEY) === '1';
+                        this.getAdvancedAuthToken();
                         // 一般模式仍然允許靜默自動雲端備份；模式只控制手動雲端按鈕及啟動時雙向比對。
                         // 不因切回一般模式取消已排程的自動備份。
                     },
@@ -1914,6 +2073,12 @@ html {
                         this.recordSettingsSecretTap();
                     },
                     openAdvancedPasswordModal() {
+                        if (this.currentAccountType === 'coview' || this.currentAccountType === 'general' || (this.isAdvancedMode() && !this.hasValidAdvancedAuthToken())) {
+                            this.advancedPasswordInput = '';
+                            this.advancedPasswordMessage = '';
+                            this.showAdvancedPasswordModal = true;
+                            return;
+                        }
                         if (this.isAdvancedMode()) {
                             this.showMsg('目前已是進階模式。可在系統設定的進階模式管理區修改密碼或關閉進階模式。');
                             return;
@@ -1941,15 +2106,58 @@ html {
                         this.advancedPasswordMessage = '';
                         try {
                             const result = await this.callAdvancedPasswordApi({ action: 'etf_advanced_password_verify', password });
-                            // 僅在共用 GAS 回傳 success 後寫入本機模式旗標；不保存密碼。
+                            this.advancedAuthToken = String(result.advancedToken || '');
+                            if (!this.advancedAuthToken) throw new Error('雲端未回傳進階模式驗證憑證，請重新驗證。');
+                            localStorage.setItem('THH_ETF_ADVANCED_AUTH_TOKEN', this.advancedAuthToken);
                             localStorage.setItem(ETF_ADVANCED_MODE_KEY, '1');
                             this.applyModeUI();
                             this.showAdvancedPasswordModal = false;
                             this.advancedPasswordInput = '';
                             this.showMsg(result.initialized ? '✅ 已初始化 ETF 存股管家的雲端進階模式密碼，進階模式已開啟。' : '✅ 雲端密碼驗證成功，進階模式已開啟。');
-                            if (this.currentAccountId) await this.refreshActiveAccountFromCloud();
+                            if (this.currentAccountType === 'coview') {
+                                this.coviewManagerNameInput = this.primaryAccountName || '';
+                                this.coviewManagerPasswordInput = '';
+                                this.coviewManagerMessage = '';
+                                this.showCoviewManagerAuthModal = true;
+                                return;
+                            }
+                            if (this.currentAccountId && this.currentAccountType === 'general') {
+                                const rawLocal = localStorage.getItem(this.getAccountStorageKey(this.currentAccountId));
+                                let localData = null;
+                                if (rawLocal) { try { localData = JSON.parse(rawLocal); } catch (e) { throw new Error('目前裝置的本機帳本格式無法讀取，暫時不能升級。'); } }
+                                const hasLocalPortfolio = !!(localData && localData.etfs && Object.keys(localData.etfs).length);
+                                if (!hasLocalPortfolio) {
+                                    const restore = confirm('這台裝置目前沒有完整的本機帳本資料。是否將此帳號升級為個人進階帳號，並在這次明確授權後取回雲端帳本？\n\n只有這次升級流程會下載雲端資料；一般帳號日常登入不會自動下載。');
+                                    if (restore) {
+                                        const upgraded = await this.accountApi('etf_upgrade_account', { accountId: this.currentAccountId, restoreCloud: true, localData: localData || { etfs: {}, global: {} } });
+                                        if (!upgraded.data || !upgraded.data.etfs) throw new Error('升級完成但伺服器未回傳可還原的雲端帳本，請勿建立新資料覆蓋。');
+                                        this.setCurrentAccountType(upgraded.account?.accountType || 'advanced', this.currentAccountId);
+                                        this.writeAccountMeta({ safetyPaused: false }, this.currentAccountId);
+                                        this.activateAccount(upgraded.account, upgraded.data);
+                                        this.showMsg(upgraded.restoredCloud ? '✅ 帳號已升級為進階帳號，並已載入雲端既有資料。' : '✅ 帳號已升級為進階帳號；雲端尚無舊備份，已保留這台裝置的空白／本機帳本。');
+                                        return;
+                                    }
+                                } else {
+                                    const upgrade = confirm('目前裝置已有本機帳本資料。是否將這個帳號升級為個人進階帳號？\n\n伺服器會先檢查雲端既有交易及基礎庫存是否完整存在於本機；若有缺漏，升級會停止，原帳號與雲端資料都不會變更。');
+                                    if (upgrade) {
+                                        const upgraded = await this.accountApi('etf_upgrade_account', { accountId: this.currentAccountId, localData });
+                                        this.setCurrentAccountType(upgraded.account?.accountType || 'advanced', this.currentAccountId);
+                                        const meta = this.readAccountMeta(this.currentAccountId);
+                                        this.writeAccountMeta({ safetyPaused: false }, this.currentAccountId);
+                                        if (meta.dirty) this.queueAutoCloudBackup(1000);
+                                        this.showMsg('✅ 帳號已升級為進階帳號。本機資料已通過雲端完整性檢查。');
+                                    }
+                                }
+                            }
+                            if (this.currentAccountType === 'advanced' && this.currentAccountId) await this.refreshActiveAccountFromCloud();
                         } catch (error) {
                             this.advancedPasswordMessage = error.message || '密碼驗證失敗。';
+                            if (!this.showAdvancedPasswordModal) {
+                                this.accountMessage = this.advancedPasswordMessage;
+                                this.showAccountManager = true;
+                                this.accountManagerView = 'overview';
+                                this.showMsg(`⚠️ ${this.advancedPasswordMessage}`);
+                            }
                         } finally { this.isAdvancedPasswordBusy = false; }
                     },
                     openAdvancedPasswordChangeModal() {
@@ -1980,20 +2188,31 @@ html {
                     async exitAdvancedMode() {
                         if (!this.isAdvancedMode()) return;
                         if (!confirm('確定要關閉進階模式嗎？關閉後仍會自動雲端備份；啟動時不再進行雲端帳本版本比對，並隱藏手動雲端備份及還原功能。本機與雲端資料都不會刪除。')) return;
+                        if (this.currentAccountType === 'coview' && this.coviewManagerAuth) {
+                            const manager = this.coviewManagerAuth;
+                            this.accountApi('etf_logout_account', { __accountId: manager.accountId, __sessionToken: manager.sessionToken, accountId: manager.accountId, deviceId: manager.deviceId }).catch(() => {});
+                            this.coviewManagerAuth = null; this.coviewEditMode = false;
+                        }
                         if (this.currentAccountIsObserver) {
                             const returned = await this.switchToPrimaryAccount();
                             if (!returned) return;
                         }
                         localStorage.removeItem(ETF_ADVANCED_MODE_KEY);
+                        // 關閉進階模式時一併撤銷本裝置的伺服器驗證憑證；下次進入必須重新驗證。
+                        this.advancedAuthToken = '';
+                        try { localStorage.removeItem('THH_ETF_ADVANCED_AUTH_TOKEN'); } catch (e) {}
                         this.applyModeUI();
-                        this.showMsg('已切換回一般模式。本機資料仍保留，自動雲端備份會繼續執行；下次進入進階模式需要重新驗證雲端密碼。');
+                        this.showMsg('已切換回一般模式。本機資料仍保留；下次進入進階模式需要重新驗證雲端密碼。');
                     },
 
                     activateAccount(account, data, options = {}) {
                         const accountId = String(account.id || '');
                         if (!accountId) throw new Error('雲端沒有回傳有效的帳號 ID。');
+                        const previousActiveId = String(this.currentAccountId || '');
                         this.currentAccountId = accountId;
                         this.currentAccountName = account.name || this.currentAccountName || '';
+                        this.setCurrentAccountType(account.accountType || 'general', accountId);
+                        if (previousActiveId !== accountId && this.currentAccountType === 'coview') { this.coviewEditMode = false; this.coviewManagerAuth = null; }
                         this.currentAccountIsObserver = false;
                         this.observerEditMode = false;
                         this.setPrimaryAccount({ id: accountId, name: this.currentAccountName });
@@ -2066,7 +2285,12 @@ html {
                         this.accountMessage = '';
                     },
                     async refreshActiveAccountFromCloud() {
-                        if (!this.isAdvancedMode() || !this.currentAccountId) return false;
+                        if (!this.currentAccountId) return false;
+                        if (this.currentAccountType === 'coview') {
+                            try { return await this.refreshCoviewAccountFromCloud(); }
+                            catch (e) { this.globalSettings.cloudBackupStatus = '目前無法更新共看資料，仍保留本機快取。'; return false; }
+                        }
+                        if (this.currentAccountType === 'general' || !this.isAdvancedMode()) return false;
                         try {
                             const result = await this.accountApi('etf_load_account', { accountId: this.currentAccountId });
                             if (!result.account || !result.data) return;
@@ -2131,12 +2355,31 @@ html {
                             }
                             if (!auth.account || !auth.account.id || !auth.sessionToken) throw new Error('帳號驗證回應缺少帳號資料或裝置登入憑證。');
                             this.persistAccountSession(auth.account, auth.sessionToken);
+                            this.setCurrentAccountType(auth.account.accountType || 'general', auth.account.id);
                             this.accountPasswordInput = '';
                             this.accountPasswordConfirmInput = '';
                             this.accountPasswordSetupPending = false;
                             this.pendingAccountId = auth.account.id;
                             this.pendingAccountName = auth.account.name || name;
 
+                            if (this.currentAccountType === 'advanced' && (!this.isAdvancedMode() || !this.hasValidAdvancedAuthToken())) {
+                                this.savedAccountRestorePending = true;
+                                this.showAccountManager = true;
+                                this.accountManagerView = 'overview';
+                                this.accountMessage = '此帳號已升級為進階帳號，請先驗證進階模式。';
+                                this.showAdvancedPasswordModal = true;
+                                return;
+                            }
+                            if (this.currentAccountType === 'coview') {
+                                this.accountMessage = '正在載入共看帳號最新資料……';
+                                const coviewLoaded = await this.accountApi('etf_load_account', { accountId: auth.account.id });
+                                if (!coviewLoaded?.data?.etfs) throw new Error('共看帳號雲端資料格式不完整。');
+                                this.activateAccount(coviewLoaded.account || auth.account, coviewLoaded.data);
+                                this.coviewEditMode = false;
+                                this.coviewManagerAuth = null;
+                                this.showMsg('✅ 共看帳號已載入，目前為唯讀模式。');
+                                return;
+                            }
                             let adoptedLegacyData = null;
                             const accountLocalKey = this.getAccountStorageKey(auth.account.id);
                             const hasAccountLocal = !!localStorage.getItem(accountLocalKey);
@@ -2157,7 +2400,7 @@ html {
                                 }
                             }
 
-                            if (this.isAdvancedMode()) {
+                            if (this.currentAccountType === 'advanced' && this.isAdvancedMode()) {
                                 this.accountMessage = '帳號驗證成功，正在比對雲端資料……';
                                 const loaded = await this.accountApi('etf_load_account', { accountId: auth.account.id });
                                 await this.initAccountFromCloud(loaded.account || auth.account, loaded.data);
@@ -2173,11 +2416,11 @@ html {
                                 } else if (meta.dirty) this.queueAutoCloudBackup(3000);
                                 this.showMsg('✅ 帳號已成功載入。可在「帳號管理」修改名稱與密碼。');
                             } else {
-                                this.accountMessage = '本機沒有此帳號資料，正在自動下載雲端備份……';
-                                const loaded = await this.accountApi('etf_load_account', { accountId: auth.account.id });
-                                if (!loaded.data) throw new Error('雲端沒有可還原的帳本資料。');
-                                this.activateAccount(loaded.account || auth.account, loaded.data);
-                                this.showMsg('✅ 帳號已成功載入。可在「帳號管理」修改名稱與密碼。');
+                                this.activateAccountLocal(auth.account, { etfs: {}, global: {} });
+                                this.savedAccountRestorePending = true;
+                                this.showAccountManager = true;
+                                this.accountManagerView = 'overview';
+                                this.accountMessage = '此裝置尚無本機帳本資料。請選擇建立空白本機帳本，或取消登入後先匯入自己的備份。';
                             }
                         } catch (e) {
                             // 若密碼已通過驗證並簽發 session，但後續下載／比對暫時失敗，保留該 session。
@@ -2207,6 +2450,129 @@ html {
                             }
                         } finally { this.accountManagerBusy = false; }
                     },
+                    startEmptyGeneralLocalAccount() {
+                        if (!this.currentAccountId || this.currentAccountType !== 'general') return;
+                        this.etfs = {}; this.homePrices = {};
+                        this.globalSettings = { lastRemindedMonth: null, lastBackupTime: '', hideInstallBtn: false, cloudBackupStatus: '' };
+                        this.currentView = 'home'; this.activeETF = null;
+                        this.writeAccountMeta({ dirty: false, safetyPaused: false, localModifiedAt: Date.now(), accountName: this.currentAccountName });
+                        this.savedAccountRestorePending = false; this.showAccountManager = false; this.showAccountConflict = false;
+                        this.saveData(false);
+                        this.showMsg('已建立空白本機帳本。原裝置資料沒有被下載或覆蓋；本機資料會先獨立保存。');
+                    },
+                    openCoviewCreateModal() {
+                        if (!this.isAdvancedMode() || this.currentAccountType !== 'advanced') return;
+                        this.coviewNameInput = ''; this.coviewPasswordInput = ''; this.coviewPasswordConfirmInput = ''; this.coviewCreateMessage = '';
+                        this.showCoviewCreateModal = true;
+                    },
+                    async createCoviewAccount() {
+                        if (this.coviewCreateBusy) return;
+                        const name = String(this.coviewNameInput || '').trim(), password = String(this.coviewPasswordInput || '');
+                        if (!name || !password.trim()) { this.coviewCreateMessage = '請輸入共看帳號名稱及密碼。'; return; }
+                        if (password !== String(this.coviewPasswordConfirmInput || '')) { this.coviewCreateMessage = '兩次輸入的密碼不一致。'; return; }
+                        this.coviewCreateBusy = true; this.coviewCreateMessage = '正在建立共看帳號……';
+                        try {
+                            const result = await this.accountApi('etf_create_coview_account', { accountName: name, password, requestId: this.makeBackupRequestId(), backupData: { etfs: {}, global: {} } });
+                            if (!result.account?.id) throw new Error('伺服器沒有回傳新共看帳號資料。');
+                            this.showCoviewCreateModal = false; this.coviewNameInput = ''; this.coviewPasswordInput = ''; this.coviewPasswordConfirmInput = '';
+                            this.showMsg('✅ 共看帳號已建立。可將帳號名稱及密碼提供給家人登入；家人登入後預設只能檢視。');
+                        } catch (e) { this.coviewCreateMessage = e?.message || '建立共看帳號失敗。'; }
+                        finally { this.coviewCreateBusy = false; }
+                    },
+                    openCoviewConvertModal() {
+                        if (!this.isAdvancedMode() || this.currentAccountType !== 'advanced') return;
+                        this.coviewConvertNameInput = ''; this.coviewConvertPasswordInput = ''; this.coviewConvertMessage = '';
+                        this.showCoviewConvertModal = true;
+                    },
+                    async convertExistingToCoview() {
+                        if (this.coviewConvertBusy) return;
+                        const name = String(this.coviewConvertNameInput || '').trim(), password = String(this.coviewConvertPasswordInput || '');
+                        if (!name || !password) { this.coviewConvertMessage = '請輸入要轉換的一般帳號名稱及密碼。'; return; }
+                        this.coviewConvertBusy = true; this.coviewConvertMessage = '正在驗證目標帳號並檢查資料……';
+                        let targetAuth = null;
+                        try {
+                            const deviceId = this.getAccountDeviceId();
+                            targetAuth = await this.accountApi('etf_login_account', { accountName: name, password, deviceId });
+                            if (!targetAuth.account?.id || !targetAuth.sessionToken) throw new Error(targetAuth.message || '目標帳號登入驗證失敗。');
+                            if (targetAuth.account.accountType !== 'general') throw new Error('只能轉換一般帳號；進階帳號或共看帳號不能轉換。');
+                            const raw = localStorage.getItem(this.getAccountStorageKey(targetAuth.account.id));
+                            let localData = null;
+                            if (raw) { try { localData = JSON.parse(raw); } catch (e) { throw new Error('目標帳號的本機資料格式無法讀取，請先修復資料。'); } }
+                            const result = await this.accountApi('etf_convert_account_to_coview', {
+                                targetAccountId: targetAuth.account.id, targetDeviceId: deviceId, targetSessionToken: targetAuth.sessionToken,
+                                expectedVersion: Number(targetAuth.account.version || 1), localData
+                            });
+                            if (result.status !== 'success') throw new Error(result.message || '轉換失敗。');
+                            try { localStorage.setItem(`THH_ETF_ACCOUNT_TYPE__${targetAuth.account.id}`, 'coview'); } catch (e) {}
+                            this.showCoviewConvertModal = false; this.coviewConvertNameInput = ''; this.coviewConvertPasswordInput = '';
+                            this.showMsg('✅ 既有帳號已轉為共看帳號。帳號 ID、名稱、密碼及帳本資料均保留，並已建立轉換前快照。');
+                        } catch (e) { this.coviewConvertMessage = e?.message || '轉換共看帳號失敗。'; }
+                        finally {
+                            if (targetAuth?.account?.id && targetAuth?.sessionToken) this.accountApi('etf_logout_account', { __accountId: targetAuth.account.id, __sessionToken: targetAuth.sessionToken, accountId: targetAuth.account.id, deviceId: this.getAccountDeviceId() }).catch(() => {});
+                            this.coviewConvertBusy = false;
+                        }
+                    },
+                    async authorizeCoviewEdit() {
+                        if (this.currentAccountType !== 'coview' || !this.isAdvancedMode() || this.coviewManagerBusy) return;
+                        const name = String(this.coviewManagerNameInput || '').trim(), password = String(this.coviewManagerPasswordInput || '');
+                        if (!name || !password) { this.coviewManagerMessage = '請輸入個人進階帳號名稱及密碼。'; return; }
+                        this.coviewManagerBusy = true; this.coviewManagerMessage = '正在驗證個人進階帳號……';
+                        try {
+                            const deviceId = this.getAccountDeviceId() + '_coview_manager';
+                            const auth = await this.accountApi('etf_login_account', { accountName: name, password, deviceId });
+                            if (!auth.account?.id || !auth.sessionToken) throw new Error('管理者帳號登入驗證失敗。');
+                            if (auth.account.accountType !== 'advanced') {
+                                this.accountApi('etf_logout_account', { __accountId: auth.account.id, __sessionToken: auth.sessionToken, accountId: auth.account.id, deviceId }).catch(() => {});
+                                throw new Error('輸入的帳號不是已升級的個人進階帳號。');
+                            }
+                            this.coviewManagerAuth = { accountId: auth.account.id, accountName: auth.account.name, deviceId, sessionToken: auth.sessionToken };
+                            this.coviewEditMode = true; this.coviewManagerPasswordInput = ''; this.showCoviewManagerAuthModal = false; this.coviewManagerMessage = '';
+                            await this.refreshCoviewAccountFromCloud();
+                            this.showMsg('✅ 已通過個人進階帳號驗證。這次登入期間可編輯共看帳號；登出後需重新驗證。');
+                        } catch (e) { this.coviewManagerMessage = e?.message || '管理者驗證失敗。'; }
+                        finally { this.coviewManagerBusy = false; }
+                    },
+                    async refreshCoviewAccountFromCloud() {
+                        if (this.currentAccountType !== 'coview' || !this.currentAccountId) return false;
+                        const result = await this.accountApi('etf_load_account', { accountId: this.currentAccountId });
+                        if (!result?.data?.etfs) throw new Error('共看帳號資料格式不完整。');
+                        this.activateAccount(result.account, result.data); this.coviewEditMode = !!this.coviewManagerAuth;
+                        return true;
+                    },
+                    async manualRefreshCoview() {
+                        if (this.currentAccountType !== 'coview' || this.accountManagerBusy) return;
+                        this.accountManagerBusy = true;
+                        try {
+                            await this.refreshCoviewAccountFromCloud();
+                            this.showMsg('✅ 已更新共看帳號資料。');
+                        } catch (e) {
+                            this.showMsg(`⚠️ 共看資料暫時無法更新：${e?.message || '請檢查網路。'}；本機快取仍保留。`);
+                        } finally { this.accountManagerBusy = false; }
+                    },
+                    async loadCoviewHistory() {
+                        if (this.currentAccountType !== 'coview' || !this.coviewEditMode || this.coviewHistoryBusy) return;
+                        this.coviewHistoryBusy = true; this.coviewHistoryMessage = '正在讀取歷史版本……';
+                        try {
+                            const result = await this.accountApi('etf_coview_history_list', { accountId: this.currentAccountId });
+                            this.coviewHistoryItems = Array.isArray(result.items) ? result.items : [];
+                            this.coviewHistoryMessage = this.coviewHistoryItems.length ? `目前保留 ${this.coviewHistoryItems.length} 份歷史快照。` : '目前尚無歷史快照；第一次成功編輯後會開始建立。';
+                        } catch (e) { this.coviewHistoryMessage = e?.message || '讀取歷史版本失敗。'; }
+                        finally { this.coviewHistoryBusy = false; }
+                    },
+                    async restoreCoviewHistory(item) {
+                        if (!item?.fileId || !this.coviewEditMode || this.coviewHistoryBusy) return;
+                        if (!confirm(`確定要還原「${item.label}」嗎？\n\n系統會先保存目前資料，再把選取版本還原為新的雲端版本；原歷史紀錄不會刪除。`)) return;
+                        this.coviewHistoryBusy = true; this.coviewHistoryMessage = '正在保存目前狀態並還原歷史版本……';
+                        try {
+                            const result = await this.accountApi('etf_coview_history_restore', { accountId: this.currentAccountId, snapshotFileId: item.fileId });
+                            if (!result?.data?.etfs) throw new Error(result.message || '歷史還原回應不完整。');
+                            this.activateAccount(result.account, result.data); this.coviewEditMode = true;
+                            this.coviewHistoryMessage = '✅ 歷史版本已還原，並建立新的雲端版本。';
+                            await this.loadCoviewHistory(); this.showMsg('✅ 共看帳號歷史版本已還原。');
+                        } catch (e) { this.coviewHistoryMessage = e?.message || '歷史版本還原失敗。'; }
+                        finally { this.coviewHistoryBusy = false; }
+                    },
+
                     async createNewAccount() {
                         const name = String(this.accountNameInput || '').trim();
                         const password = String(this.accountPasswordInput || '');
@@ -2347,6 +2713,11 @@ html {
                     },
                     logoutAccount() {
                         if (!confirm('確定登出目前帳號並切換使用者嗎？本機資料會保留，不會刪除。')) return;
+                        if (this.currentAccountType === 'coview' && this.coviewManagerAuth) {
+                            const manager = this.coviewManagerAuth;
+                            this.accountApi('etf_logout_account', { __accountId: manager.accountId, __sessionToken: manager.sessionToken, accountId: manager.accountId, deviceId: manager.deviceId }).catch(e => console.warn('撤銷本次共看編輯驗證失敗：', e));
+                        }
+                        this.coviewManagerAuth = null; this.coviewEditMode = false;
                         if (this.cloudBackupTimer) clearTimeout(this.cloudBackupTimer);
                         if (this.cloudBackupRetryTimer) clearTimeout(this.cloudBackupRetryTimer);
                         this.cloudBackupTimer = null;
@@ -2374,6 +2745,8 @@ html {
                     },
                     async retrySavedAccountRestore() {
                         if (!this.savedAccountRestorePending || !this.currentAccountId || !this.accountSessionToken || this.accountManagerBusy) return;
+                        if (this.currentAccountType === 'general') return this.startEmptyGeneralLocalAccount();
+                        if (this.currentAccountType === 'advanced' && !this.hasValidAdvancedAuthToken()) return this.openAdvancedPasswordModal();
                         this.accountManagerBusy = true;
                         this.accountMessage = '正在使用本裝置已保存的登入憑證下載雲端帳本……';
                         try {
@@ -2436,7 +2809,10 @@ html {
                     },
                     queueAutoCloudBackup(delay = 3000) {
                         if (this.isObserverReadOnly()) return;
+                        if (this.currentAccountType === 'advanced' && !this.isAdvancedMode()) return;
                         if (!this.currentAccountId || !this.accountSessionToken || !this.gasUrl) return;
+                        // safetyPaused 僅記錄上次因資料不完整而被保護性拒絕；
+                        // 後續本機資料有變更時仍允許重新送出，由 GAS 再次檢查完整性。
                         if (this.cloudBackupTimer) clearTimeout(this.cloudBackupTimer);
                         this.cloudBackupTimer = setTimeout(() => {
                             this.cloudBackupTimer = null;
@@ -2444,6 +2820,13 @@ html {
                         }, Math.max(0, Number(delay) || 0));
                     },
                     saveData(shouldAutoBackup = false) {
+                        if (this.currentAccountType === 'coview') {
+                            // 共看帳號的顯示偏好只留在每台裝置本機；管理者編輯時也不會寫回雲端。
+                            try {
+                                localStorage.setItem(`THH_ETF_COVIEW_PREFS__${this.currentAccountId}`, JSON.stringify({ hideInstallBtn: !!this.globalSettings.hideInstallBtn }));
+                            } catch (e) {}
+                            if (this.coviewEditMode !== true) return false;
+                        }
                         if (this.isObserverReadOnly()) return false;
                         if (this.currentView === 'detail' && this.activeETF) {
                             this.etfs[this.activeETF] = { baseShares: this.baseShares, baseAvgCost: this.baseAvgCost, startDate: this.startDate, lastCheckDate: this.lastCheckDate, investmentPlans: this.investmentPlans, transactions: this.transactions, skippedAutoOccurrences: this.skippedAutoOccurrences || [], isBlueLight: this.isBlueLight, isPanic: this.isPanic, baseRetirementMV: this.baseRetirementMV, baseRetirementDate: this.baseRetirementDate, swrRate: this.swrRate };
@@ -3191,6 +3574,10 @@ html {
                             this.showMsg('一般模式會自動雲端備份；手動雲端備份請先切換至進階模式。');
                             return false;
                         }
+                        if (this.currentAccountType === 'general' && !isAuto) {
+                            this.showMsg('一般帳號採本機優先方式；如需手動雲端管理，請先明確升級為進階帳號。');
+                            return false;
+                        }
                         if (!this.currentAccountId) {
                             if (!isAuto) this.showMsg('請先選擇或建立帳號，再進行雲端備份。');
                             return;
@@ -3226,6 +3613,14 @@ html {
                                 requestId,
                                 backupData: this.serializeCurrentData(false)
                             });
+                            if (result.status === 'protected') {
+                                this.pendingBackupRequestId = ''; this.cloudBackupPending = false;
+                                this.writeAccountMeta({ dirty: true, safetyPaused: true, localModifiedAt: Date.now() });
+                                this.globalSettings.cloudBackupStatus = this.currentAccountType === 'general' ? '' : (result.message || '同步已暫停以保護資料。');
+                                this.saveData(false);
+                                if (!isAuto) this.showMsg('本次背景同步已暫停，以保護既有資料；本機紀錄仍完整保留。');
+                                return;
+                            }
                             if (result.status === 'conflict') {
                                 const fresh = await this.accountApi('etf_load_account', { accountId: this.currentAccountId });
                                 const localData = this.serializeCurrentData(false);
@@ -3261,7 +3656,7 @@ html {
                             this.accountCloudUpdatedAt = result.account.lastBackupAt || result.account.updatedAt || new Date().toISOString();
                             this.globalSettings.lastBackupTime = `${this.formatAccountTimestamp(this.accountCloudUpdatedAt)} (雲端)`;
                             this.globalSettings.cloudBackupStatus = '';
-                            this.writeAccountMeta({ baseVersion: this.accountCloudVersion, cloudUpdatedAt: this.accountCloudUpdatedAt, dirty: false, localModifiedAt: Date.now(), accountName: this.currentAccountName });
+                            this.writeAccountMeta({ baseVersion: this.accountCloudVersion, cloudUpdatedAt: this.accountCloudUpdatedAt, dirty: false, safetyPaused: false, localModifiedAt: Date.now(), accountName: this.currentAccountName });
                             this.pendingBackupRequestId = '';
                             if (this.cloudBackupRetryTimer) { clearTimeout(this.cloudBackupRetryTimer); this.cloudBackupRetryTimer = null; }
                             try { localStorage.setItem(this.getAccountStorageKey(), JSON.stringify({ etfs: this.etfs, global: this.globalSettings, homePrices: this.homePrices, accountId: this.currentAccountId, accountName: this.currentAccountName })); } catch (e) {}
@@ -3312,6 +3707,7 @@ html {
                     // 手動還原：讀取目前帳號的唯一雲端備份檔。
                     async cloudRestore() {
                         if (!this.isAdvancedMode()) return this.showMsg('一般模式不提供雲端還原；請先通過進階模式密碼驗證。');
+                        if (this.currentAccountType !== 'advanced') return this.showMsg('只有已升級的個人進階帳號可使用一般雲端還原；共看帳號請使用管理者歷史版本還原。');
                         if (!this.currentAccountId) return this.showMsg('請先選擇帳號。');
                         if (!confirm('⚠️ 雲端還原將會以雲端最新資料取代目前帳號的本機資料。\n\n系統會先保留一份本地復原快照。確定要繼續嗎？')) return;
                         this.isCloudSyncing = 'restore';
@@ -5933,7 +6329,7 @@ html {
                     </div>
                 </div>
             </header>
-            <div x-show="advancedModeEnabled && globalSettings.cloudBackupStatus" x-cloak class="mb-6 p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm font-bold shadow-sm">
+            <div x-show="advancedModeEnabled && currentAccountType === 'advanced' && globalSettings.cloudBackupStatus" x-cloak class="mb-6 p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm font-bold shadow-sm">
                 <div class="flex items-start gap-2"><i class="fa-solid fa-triangle-exclamation mt-0.5"></i><span class="flex-1" x-text="globalSettings.cloudBackupStatus"></span></div>
                 <button @click="cloudBackup(false)" :disabled="isCloudSyncing !== ''" class="mt-2 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 disabled:opacity-50">立即重試雲端備份</button>
             </div>
@@ -6124,11 +6520,11 @@ html {
                 <label style="display:block; font-size:18px; font-weight:900; text-align:center; color:#7f8fa6; margin-bottom: 10px;">
                     全系統備份還原
                 </label>
-                <div x-show="!advancedModeEnabled && globalSettings.cloudBackupStatus" x-cloak class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold leading-relaxed text-amber-800">
+                <div x-show="false" x-cloak class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold leading-relaxed text-amber-800">
                     <div class="flex items-start gap-2"><i class="fa-solid fa-cloud-arrow-up mt-0.5"></i><span class="flex-1" x-text="'一般模式自動雲端備份狀態：' + globalSettings.cloudBackupStatus"></span></div>
                     <p class="mt-1 text-xs font-medium text-amber-700">本機資料仍已保存。請確認網路及帳號登入狀態；一般模式不提供手動雲端備份／還原按鈕。</p>
                 </div>
-                <div id="advanced-cloud-controls" x-show="advancedModeEnabled" x-cloak>
+                <div id="advanced-cloud-controls" x-show="advancedModeEnabled && currentAccountType === 'advanced'" x-cloak>
                     <div x-show="globalSettings.cloudBackupStatus" class="mb-3 p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm font-bold">
                         <div class="flex items-start gap-2"><i class="fa-solid fa-triangle-exclamation mt-0.5"></i><span class="flex-1" x-text="globalSettings.cloudBackupStatus"></span></div>
                         <button @click="cloudBackup(false)" :disabled="isCloudSyncing !== ''" class="mt-2 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 disabled:opacity-50">立即重試雲端備份</button>
@@ -6178,7 +6574,7 @@ html {
                 <div x-show="advancedModeEnabled && globalSettings.lastBackupTime" class="w-full mb-3 text-base sm:text-lg font-bold text-slate-500 bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-sm flex items-center justify-start gap-2">
                     <i class="fa-solid fa-cloud-check text-emerald-500"></i>最後備份：<span x-text="globalSettings.lastBackupTime"></span>
                 </div>
-                <div x-show="advancedModeEnabled && globalSettings.cloudBackupStatus" x-cloak class="w-full mb-6 p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm font-bold">
+                <div x-show="advancedModeEnabled && currentAccountType === 'advanced' && globalSettings.cloudBackupStatus" x-cloak class="w-full mb-6 p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm font-bold">
                     <div class="flex items-start gap-2"><i class="fa-solid fa-triangle-exclamation mt-0.5"></i><span class="flex-1" x-text="globalSettings.cloudBackupStatus"></span></div>
                     <button @click="cloudBackup(false)" :disabled="isCloudSyncing !== ''" class="mt-2 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 disabled:opacity-50">立即重試雲端備份</button>
                 </div>
