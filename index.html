@@ -1673,7 +1673,17 @@ html {
                     getStoredAccountSessionToken(accountId) {
                         try { return localStorage.getItem(this.getAccountSessionKey(accountId)) || ''; } catch (e) { return ''; }
                     },
-                    persistAccountSession(account, token) {
+                    enableAdvancedModeForAccount(account, token) {
+                        if (!account || account.accountType !== 'advanced') return false;
+                        const signedToken = String(token || '');
+                        if (!signedToken) return false;
+                        this.advancedAuthToken = signedToken;
+                        localStorage.setItem('THH_ETF_ADVANCED_AUTH_TOKEN', signedToken);
+                        localStorage.setItem(ETF_ADVANCED_MODE_KEY, '1');
+                        this.applyModeUI();
+                        return this.isAdvancedMode() && this.hasValidAdvancedAuthToken();
+                    },
+                    persistAccountSession(account, token, advancedToken = '') {
                         if (!account || !account.id || !token) throw new Error('雲端沒有回傳有效的裝置登入憑證。');
                         this.currentAccountId = String(account.id);
                         this.currentAccountName = String(account.name || '');
@@ -1682,6 +1692,9 @@ html {
                         localStorage.setItem(this.getAccountSessionKey(this.currentAccountId), this.accountSessionToken);
                         localStorage.setItem('THH_ETF_ACTIVE_ACCOUNT_ID', this.currentAccountId);
                         localStorage.setItem('THH_ETF_ACTIVE_ACCOUNT_NAME', this.currentAccountName);
+                        if (this.currentAccountType === 'advanced' && !this.enableAdvancedModeForAccount(account, advancedToken)) {
+                            throw new Error('雲端已確認這是個人進階帳號，但未取得進階權限憑證；為保護資料，尚未載入或同步帳本。請重新登入。');
+                        }
                         this.currentAccountIsObserver = false;
                         this.observerEditMode = false;
                         this.setPrimaryAccount(account);
@@ -1763,6 +1776,7 @@ html {
                                 try {
                                     const validated = await this.accountApi('etf_validate_account_session', { accountId: savedId });
                                     this.setCurrentAccountType(validated.account?.accountType || localStorage.getItem(`THH_ETF_ACCOUNT_TYPE__${savedId}`) || 'general', savedId);
+                                    if (validated.account?.accountType === 'advanced' && !this.enableAdvancedModeForAccount(validated.account, validated.advancedToken)) throw new Error('雲端已確認這是個人進階帳號，但尚未取得進階權限憑證；請重新登入帳號。');
                                 } catch (sessionError) {
                                     const reason = String(sessionError?.message || sessionError || '');
                                     if (/登入狀態已失效|登入憑證不存在|雲端找不到這個帳號/.test(reason)) {
@@ -1871,7 +1885,8 @@ html {
                         if (!this.gasUrl) throw new Error('尚未設定共用 GAS 帳號／資料備份 API 網址。');
                         const protectedActions = [
                             'etf_load_account', 'etf_backup_account', 'etf_rename_account',
-                            'etf_change_account_password', 'etf_logout_account', 'etf_validate_account_session'
+                            'etf_change_account_password', 'etf_logout_account', 'etf_validate_account_session',
+                            'etf_special_upgrade_account_once'
                         ];
                         const requestedAccountId = String(payload?.__accountId || payload?.accountId || this.currentAccountId || '');
                         const isCurrentObserverReadOnly = this.isObserverReadOnly() && requestedAccountId === String(this.currentAccountId || '');
@@ -2048,10 +2063,13 @@ html {
                         return true;
                     },
                     applyModeUI() {
-                        this.advancedModeEnabled = localStorage.getItem(ETF_ADVANCED_MODE_KEY) === '1';
                         this.getAdvancedAuthToken();
-                        // 一般模式仍然允許靜默自動雲端備份；模式只控制手動雲端按鈕及啟動時雙向比對。
-                        // 不因切回一般模式取消已排程的自動備份。
+                        // 個人進階帳號依雲端帳號類型自動啟用進階模式；一般帳號仍可自行進入或退出。
+                        if (this.currentAccountType === 'advanced' && this.hasValidAdvancedAuthToken()) {
+                            localStorage.setItem(ETF_ADVANCED_MODE_KEY, '1');
+                        }
+                        this.advancedModeEnabled = localStorage.getItem(ETF_ADVANCED_MODE_KEY) === '1';
+                        // 一般模式仍然允許靜默自動雲端備份；不因切回一般模式取消已排程的自動備份。
                     },
                     recordSettingsSecretTap() {
                         this.settingsSecretTapCount += 1;
@@ -2073,6 +2091,10 @@ html {
                         this.recordSettingsSecretTap();
                     },
                     openAdvancedPasswordModal() {
+                        if (this.currentAccountType === 'advanced') {
+                            this.showMsg('個人進階帳號應由雲端帳號身分自動啟用進階模式；若目前未啟用，請重新登入以重新取得權限。');
+                            return;
+                        }
                         if (this.currentAccountType === 'coview' || this.currentAccountType === 'general' || (this.isAdvancedMode() && !this.hasValidAdvancedAuthToken())) {
                             this.advancedPasswordInput = '';
                             this.advancedPasswordMessage = '';
@@ -2122,31 +2144,34 @@ html {
                                 return;
                             }
                             if (this.currentAccountId && this.currentAccountType === 'general') {
+                                // 先序列化目前畫面中的即時帳本（包含正在檢視的 ETF 明細），再與儲存快照交叉確認。
+                                let localData = this.serializeCurrentData(false);
                                 const rawLocal = localStorage.getItem(this.getAccountStorageKey(this.currentAccountId));
-                                let localData = null;
-                                if (rawLocal) { try { localData = JSON.parse(rawLocal); } catch (e) { throw new Error('目前裝置的本機帳本格式無法讀取，暫時不能升級。'); } }
-                                const hasLocalPortfolio = !!(localData && localData.etfs && Object.keys(localData.etfs).length);
-                                if (!hasLocalPortfolio) {
-                                    const restore = confirm('這台裝置目前沒有完整的本機帳本資料。是否將此帳號升級為個人進階帳號，並在這次明確授權後取回雲端帳本？\n\n只有這次升級流程會下載雲端資料；一般帳號日常登入不會自動下載。');
-                                    if (restore) {
-                                        const upgraded = await this.accountApi('etf_upgrade_account', { accountId: this.currentAccountId, restoreCloud: true, localData: localData || { etfs: {}, global: {} } });
-                                        if (!upgraded.data || !upgraded.data.etfs) throw new Error('升級完成但伺服器未回傳可還原的雲端帳本，請勿建立新資料覆蓋。');
-                                        this.setCurrentAccountType(upgraded.account?.accountType || 'advanced', this.currentAccountId);
-                                        this.writeAccountMeta({ safetyPaused: false }, this.currentAccountId);
-                                        this.activateAccount(upgraded.account, upgraded.data);
-                                        this.showMsg(upgraded.restoredCloud ? '✅ 帳號已升級為進階帳號，並已載入雲端既有資料。' : '✅ 帳號已升級為進階帳號；雲端尚無舊備份，已保留這台裝置的空白／本機帳本。');
-                                        return;
-                                    }
-                                } else {
-                                    const upgrade = confirm('目前裝置已有本機帳本資料。是否將這個帳號升級為個人進階帳號？\n\n伺服器會先檢查雲端既有交易及基礎庫存是否完整存在於本機；若有缺漏，升級會停止，原帳號與雲端資料都不會變更。');
-                                    if (upgrade) {
-                                        const upgraded = await this.accountApi('etf_upgrade_account', { accountId: this.currentAccountId, localData });
-                                        this.setCurrentAccountType(upgraded.account?.accountType || 'advanced', this.currentAccountId);
-                                        const meta = this.readAccountMeta(this.currentAccountId);
-                                        this.writeAccountMeta({ safetyPaused: false }, this.currentAccountId);
-                                        if (meta.dirty) this.queueAutoCloudBackup(1000);
-                                        this.showMsg('✅ 帳號已升級為進階帳號。本機資料已通過雲端完整性檢查。');
-                                    }
+                                if (rawLocal) {
+                                    let storedLocal;
+                                    try { storedLocal = JSON.parse(rawLocal); }
+                                    catch (e) { throw new Error('目前裝置儲存的本機帳本格式無法讀取；原資料未變更，暫時不能升級。'); }
+                                    if (!storedLocal || !storedLocal.etfs || typeof storedLocal.etfs !== 'object') throw new Error('目前裝置儲存的本機 ETF 資料格式不完整；原資料未變更，暫時不能升級。');
+                                    if ((!localData || !localData.etfs || !Object.keys(localData.etfs).length) && Object.keys(storedLocal.etfs).length) localData = storedLocal;
+                                }
+                                if (!localData || !localData.etfs || typeof localData.etfs !== 'object') throw new Error('目前裝置的本機 ETF 資料格式不完整；原資料未變更，暫時不能升級。');
+                                try { localStorage.setItem(this.getAccountStorageKey(this.currentAccountId), JSON.stringify(localData)); } catch (e) { throw new Error('無法先保存本機升級快照；為保護資料，已停止升級。'); }
+                                const upgrade = confirm('是否將目前登入的原帳號升級為個人進階帳號？\n\n這次會先在 ETF 專屬雲端資料夾保存「升級前本機資料」及「升級前雲端資料」兩份完整快照，再將兩邊資料合併。雲端獨有的交易與設定會補入；同一交易 ID 若內容不同，會以目前本機版本作為現行紀錄，雲端舊版本仍保留在升級快照中。\n\n帳號名稱、登入密碼、帳號 ID 都不變。升級成功後會自動固定使用進階模式。');
+                                if (upgrade) {
+                                    const requestId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `etf_upgrade_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+                                    const upgraded = await this.accountApi('etf_special_upgrade_account_once', {
+                                        accountId: this.currentAccountId,
+                                        requestId,
+                                        localData
+                                    });
+                                    if (!upgraded.data || !upgraded.data.etfs || upgraded.account?.accountType !== 'advanced') throw new Error('伺服器未回傳完整的進階帳號及合併資料；原本資料仍保留，請勿建立新帳號。');
+                                    if (!this.enableAdvancedModeForAccount(upgraded.account, upgraded.advancedToken)) throw new Error('帳號類型已升級，但未取得進階權限憑證；請保持資料不變並重新載入確認。');
+                                    this.setCurrentAccountType('advanced', this.currentAccountId);
+                                    this.writeAccountMeta({ safetyPaused: false, dirty: false, baseVersion: Number(upgraded.account.version || upgraded.data.dataVersion || 1), cloudUpdatedAt: upgraded.account.lastBackupAt || upgraded.data.lastBackupAt || '', accountName: this.currentAccountName }, this.currentAccountId);
+                                    this.activateAccount(upgraded.account, upgraded.data);
+                                    const stats = upgraded.mergeStats || {};
+                                    this.showMsg(`✅ 原帳號已升級為個人進階帳號，進階模式已自動啟用。已保留升級前本機與雲端快照；合併後共 ${Number(stats.mergedTransactions || 0)} 筆交易，雲端與本機差異已留存於快照。`);
+                                    return;
                                 }
                             }
                             if (this.currentAccountType === 'advanced' && this.currentAccountId) await this.refreshActiveAccountFromCloud();
@@ -2187,6 +2212,10 @@ html {
                     },
                     async exitAdvancedMode() {
                         if (!this.isAdvancedMode()) return;
+                        if (this.currentAccountType === 'advanced') {
+                            this.showMsg('個人進階帳號固定使用進階模式；如要改變模式，必須在帳號管理中正式變更帳號類型。');
+                            return;
+                        }
                         if (!confirm('確定要關閉進階模式嗎？關閉後仍會自動雲端備份；啟動時不再進行雲端帳本版本比對，並隱藏手動雲端備份及還原功能。本機與雲端資料都不會刪除。')) return;
                         if (this.currentAccountType === 'coview' && this.coviewManagerAuth) {
                             const manager = this.coviewManagerAuth;
@@ -2354,7 +2383,7 @@ html {
                                 this.accountPasswordSetupPending = false;
                             }
                             if (!auth.account || !auth.account.id || !auth.sessionToken) throw new Error('帳號驗證回應缺少帳號資料或裝置登入憑證。');
-                            this.persistAccountSession(auth.account, auth.sessionToken);
+                            this.persistAccountSession(auth.account, auth.sessionToken, auth.advancedToken);
                             this.setCurrentAccountType(auth.account.accountType || 'general', auth.account.id);
                             this.accountPasswordInput = '';
                             this.accountPasswordConfirmInput = '';
@@ -2363,12 +2392,7 @@ html {
                             this.pendingAccountName = auth.account.name || name;
 
                             if (this.currentAccountType === 'advanced' && (!this.isAdvancedMode() || !this.hasValidAdvancedAuthToken())) {
-                                this.savedAccountRestorePending = true;
-                                this.showAccountManager = true;
-                                this.accountManagerView = 'overview';
-                                this.accountMessage = '此帳號已升級為進階帳號，請先驗證進階模式。';
-                                this.showAdvancedPasswordModal = true;
-                                return;
+                                throw new Error('個人進階帳號登入後應由雲端自動啟用進階模式；目前未取得有效權限憑證，為保護資料已停止載入。請重新登入。');
                             }
                             if (this.currentAccountType === 'coview') {
                                 this.accountMessage = '正在載入共看帳號最新資料……';
@@ -7452,10 +7476,11 @@ html {
         <h3 class="font-black text-indigo-900"><i class="fa-solid fa-shield-halved mr-2"></i>進階模式管理</h3>
         <span class="rounded-full bg-indigo-100 px-3 py-1 text-xs font-black text-indigo-700">已啟用</span>
       </div>
-      <p class="mb-4 text-sm leading-relaxed text-indigo-900">進階模式會啟用雲端帳本比對、雲端備份／還原及自動雲端備份。這組密碼與目前帳號的登入密碼是分開管理的。</p>
+      <p class="mb-4 text-sm leading-relaxed text-indigo-900" x-show="currentAccountType === 'advanced'">個人進階帳號固定使用進階模式；登入帳號後會由雲端自動確認身分，不必再另外開啟或輸入進階模式密碼。</p>
+      <p class="mb-4 text-sm leading-relaxed text-indigo-900" x-show="currentAccountType !== 'advanced'">一般帳號可使用進階模式管理及升級帳號類型；此模式的驗證密碼與帳號登入密碼分開管理。</p>
       <div class="grid gap-3 sm:grid-cols-2">
-        <button @click="openAdvancedPasswordChangeModal()" class="rounded-xl border border-indigo-200 bg-white px-4 py-3 font-bold text-indigo-800 hover:bg-indigo-100"><i class="fa-solid fa-key mr-2"></i>修改進階模式密碼</button>
-        <button @click="exitAdvancedMode()" class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 font-bold text-amber-800 hover:bg-amber-100"><i class="fa-solid fa-power-off mr-2"></i>關閉進階模式</button>
+        <button x-show="currentAccountType !== 'advanced'" @click="openAdvancedPasswordChangeModal()" class="rounded-xl border border-indigo-200 bg-white px-4 py-3 font-bold text-indigo-800 hover:bg-indigo-100"><i class="fa-solid fa-key mr-2"></i>修改進階模式密碼</button>
+        <button x-show="currentAccountType !== 'advanced'" @click="exitAdvancedMode()" class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 font-bold text-amber-800 hover:bg-amber-100"><i class="fa-solid fa-power-off mr-2"></i>關閉進階模式</button>
       </div>
     </div>
 
