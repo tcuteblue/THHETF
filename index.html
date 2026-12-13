@@ -308,9 +308,9 @@ html {
                                     <div class="mt-1 font-black text-slate-900" x-text="accountTypeLabel(currentAccountType)"></div>
                                     <label class="mt-3 mb-1 block text-xs font-bold text-slate-600">選擇要變更為</label>
                                     <select x-model="accountTypeTarget" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-800">
-                                        <option value="general">一般帳號</option>
-                                        <option value="advanced">個人進階帳號</option>
+                                        <option value="advanced">進階帳號</option>
                                         <option value="coview">共看帳號</option>
+                                        <option value="general">一般帳號</option>
                                     </select>
                                 </div>
                                 <div x-show="accountTypeChangeMessage" class="rounded-lg bg-white p-3 text-xs font-bold leading-relaxed text-slate-700" x-text="accountTypeChangeMessage"></div>
@@ -1857,7 +1857,7 @@ html {
                         const requestedAccountId = String(payload?.__accountId || payload?.accountId || this.currentAccountId || '');
                         const isCurrentObserverReadOnly = this.isObserverReadOnly() && requestedAccountId === String(this.currentAccountId || '');
                         if (isCurrentObserverReadOnly && ['etf_backup_account', 'etf_rename_account', 'etf_change_account_password'].includes(action)) {
-                            throw new Error('目前檢視帳號為唯讀模式，請先開啟編輯模式。');
+                            throw new Error('目前檢視帳號為唯讀模式，請先開啟進階模式。');
                         }
                         const { __sessionToken, __accountId, ...apiPayload } = payload || {};
                         const body = { action, ...apiPayload };
@@ -2809,7 +2809,7 @@ html {
                         this.investmentPlansDraft = this.buildInvestmentPlansDraft();
                     },
                     openBaseInventoryEditor() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         this.baseSharesDraft = String(this.baseShares ?? 0);
                         this.baseAvgCostDraft = String(this.baseAvgCost ?? 0);
                         this.showBaseInventoryEditor = true;
@@ -2820,13 +2820,13 @@ html {
                         this.showBaseInventoryEditor = false;
                     },
                     clearBaseInventory() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         this.pendingDeleteType = 'baseInventory';
                         this.confirmBoxText = '⚠️ 確定要清除目前標的的既有庫存設定嗎？\n持有股數與均價將設為 0，但所有交易明細都會保留。此操作會同步儲存，請確認交易明細沒有重複計算這批庫存。';
                         this.showConfirmBox = true;
                     },
                     saveBaseInventorySettings() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         const sharesText = String(this.baseSharesDraft ?? '').trim();
                         const costText = String(this.baseAvgCostDraft ?? '').trim();
                         if (!sharesText || !costText) return this.showMsg('請完整填寫既有持有股數與既有持有均價；若沒有既有庫存，請填 0。');
@@ -2851,7 +2851,7 @@ html {
                         this.showInvestmentPlanEditor = false;
                     },
                     saveInvestmentPlanSettings() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         const plans = Array.isArray(this.investmentPlansDraft) ? this.investmentPlansDraft : [];
                         const normalized = [];
                         for (let i = 0; i < plans.length; i++) {
@@ -2876,7 +2876,7 @@ html {
                     },
                     // 對系統設定欄位比較修改前後的值；沒實際變更只存本機，不備份雲端。
                     saveSettingChange(event, numeric = false) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         const el = event && event.target;
                         if (!el) return this.saveData(false);
                         const previous = el.dataset ? el.dataset.previousValue : undefined;
@@ -2895,7 +2895,7 @@ html {
                     },
 
                     saveSWRSettings() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         const prior = this.activeETF && this.etfs[this.activeETF]
                             ? Number(this.etfs[this.activeETF].swrRate ?? 4.0)
                             : Number(this.swrRate);
@@ -3196,7 +3196,7 @@ html {
 
                     // 交易明細在清單中唯讀；只有開啟編輯視窗並按下儲存才會修改正式資料。
                     openNewTransactionEditor() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         this.isTransactionMultiSelect = false;
                         this.selectedTransactionIds = [];
                         this.transactionEditorMode = 'add';
@@ -3368,7 +3368,7 @@ html {
                         return 0;
                     },
                     saveTransactionEditor() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return false; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return false; }
                         this.transactionEditorError = '';
                         try {
                             return this.commitTransactionEditorDraft();
@@ -3380,7 +3380,7 @@ html {
                         }
                     },
                     commitTransactionEditorDraft() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return false; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return false; }
                         const d = JSON.parse(JSON.stringify(this.transactionDraft || {}));
                         if (!this.isValidDateString(String(d.date || ''))) {
                             this.transactionEditorError = '請選擇有效的交易日期。'; return;
@@ -3511,7 +3511,7 @@ html {
                     // 多帳號雲端備份：手動與自動備份共用當前帳號的唯一檔案。
                     async cloudBackup(isAuto = false, attempt = 0) {
                         if (this.isObserverReadOnly()) {
-                            if (!isAuto) this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。');
+                            if (!isAuto) this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。');
                             return false;
                         }
                         if (!this.isAdvancedMode() && !isAuto) {
@@ -4531,7 +4531,7 @@ html {
                        🔄 頁面導航與操作邏輯區塊
                        ========================================================= */
                     addNewETF() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         let code = this.newETFCode.trim(); 
                         if(!code) return this.showMsg("請輸入 ETF 代號");
                         if(this.etfs[code]) return this.showMsg("此標的已經在您的追蹤清單中！");
@@ -4543,7 +4543,7 @@ html {
                     },
 
                     confirmDeleteETF(code) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         this.pendingDeleteId = code; 
                         this.pendingDeleteType = 'etf'; 
                         this.confirmBoxText = `⚠️ 警告：確定要永久刪除標的「${code}」嗎？\n此操作將清空該標的的所有庫存與歷史紀錄，且無法復原！`; 
@@ -5262,7 +5262,7 @@ html {
                         }
                     },
                     restoreRetirementBase(index) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         const plan = this.ensureRetirementPlan();
                         const target = plan.history[index];
                         if (!target || !confirm(`確定恢復 ${target.baseDate || '未標示日期'} 的退休基準嗎？目前基準會先保存到歷史紀錄。`)) return;
@@ -5927,7 +5927,7 @@ html {
                         if (this.isTransactionMultiSelect) this.toggleTransactionSelection(id); else this.openTransactionEditor(id);
                     },
                     requestBatchRecurringChange(value) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         const selected = this.selectedTransactions;
                         const buyRows = selected.filter(t => t.action === 'buy');
                         if (!selected.length) return this.showMsg('請先勾選要批次修改的交易明細。');
@@ -5942,7 +5942,7 @@ html {
                         this.showConfirmBox = true;
                     },
                     requestBatchDeleteTransactions() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         const selected = this.selectedTransactions;
                         if (!selected.length) return this.showMsg('請先勾選要刪除的交易明細。');
                         this.pendingDeleteIds = selected.map(t => String(t.id));
@@ -5957,7 +5957,7 @@ html {
                     /* =========================================================
                        🗑️ 刪除與全系統備份還原操作
                        ========================================================= */
-                    confirmRemoveTransaction(id) { if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; } this.pendingDeleteId = id; this.pendingDeleteType = 'single'; this.confirmBoxText = '確定要刪除這筆紀錄嗎？若是自動扣款，刪除後本次計畫也會標記為已取消，不會自動補回。'; this.showConfirmBox = true; },
+                    confirmRemoveTransaction(id) { if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; } this.pendingDeleteId = id; this.pendingDeleteType = 'single'; this.confirmBoxText = '確定要刪除這筆紀錄嗎？若是自動扣款，刪除後本次計畫也會標記為已取消，不會自動補回。'; this.showConfirmBox = true; },
                     suppressDeletedAutoOccurrences(records) {
                         const keys = new Set(Array.isArray(this.skippedAutoOccurrences) ? this.skippedAutoOccurrences.map(String) : []);
                         (records || []).forEach(t => {
@@ -5979,7 +5979,7 @@ html {
                         return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                     },
                     openClearTransactionsModal() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         const dates = (this.transactions || []).map(t => this.normalizeTransactionDate(t && t.date)).filter(Boolean).sort();
                         this.clearTransactionsMode = 'range';
                         this.clearDateFrom = dates[0] || '';
@@ -5995,7 +5995,7 @@ html {
                         }).length;
                     },
                     requestClearTransactions() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         const count = this.clearTransactionsPreviewCount;
                         if (count <= 0) return this.showMsg(this.clearTransactionsMode === 'all' ? '目前沒有交易明細可刪除。' : '這個日期區間沒有可刪除的交易明細，或起訖日期不正確。');
                         if (this.clearTransactionsMode === 'range') {
@@ -6015,7 +6015,7 @@ html {
                     },
 
                     executeConfirmAction() {
-                        if (this.isObserverReadOnly()) { this.closeConfirmBox(); this.showMsg('目前檢視帳號為唯讀模式，請先開啟編輯模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.closeConfirmBox(); this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
                         if (this.pendingDeleteType === 'single') { 
                             const priorCount = this.transactions.length;
                             this.suppressDeletedAutoOccurrences(this.transactions.filter(t => t.id === this.pendingDeleteId));
