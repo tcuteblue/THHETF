@@ -983,7 +983,7 @@ html {
                     ],
 
                     /* === 圖表繪製相關變數 === */
-                    showHomeChart: false, homeChartLayer: 'price', homeChartMode: 'total', homeChartRange: '1Y', isHomeChartReady: false, isHomeChartLoading: false, homeTimelineData: [], homeChartInstance: null,
+                    showHomeChart: false, showHomeAssetDetails: false, showHomeETFList: true, homeChartLayer: 'price', homeChartMode: 'total', homeChartRange: '1Y', isHomeChartReady: false, isHomeChartLoading: false, homeTimelineData: [], homeChartInstance: null,
                     // 總覽五條曲線可獨立開關，預設全部顯示；切換範圍或重繪時保留使用者選擇。
                     homeChartSeriesVisibility: { value: true, cost: true, avgPrice: true, profit: true, unrealized: true, unrealizedROI: true }, homeChartSeries: {},
                     showDetailPerformanceChart: false, detailChartLayer: 'price', detailChartRange: '1Y', isDetailChartReady: false, isDetailChartLoading: false, detailTimelineData: [], detailChartInstance: null,
@@ -1004,6 +1004,7 @@ html {
                     init() {
                         this.isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
                         this.isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+                        this.loadHomeLayoutPreferences();
 
                         window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); this.deferredPrompt = e; });
                         window.addEventListener('scroll', () => { this.isScrolled = window.scrollY > 80; });
@@ -1013,7 +1014,13 @@ html {
 
                         // 處理手機按上一頁的行為
                         window.addEventListener('popstate', (e) => {
-                            if (this.currentView === 'detail') {
+                            if (e.state && e.state.view === 'systemSettings') {
+                                this.currentView = 'systemSettings';
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                            } else if (this.currentView === 'systemSettings') {
+                                this.currentView = 'home';
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                            } else if (this.currentView === 'detail') {
                                 this.saveData(false); this.currentView = 'home'; this.activeETF = null; this.fetchHomePrices();
                             }
                         });
@@ -3963,6 +3970,56 @@ html {
                         if (this.showHomeChart) this.renderHomeChart();
                     },
 
+                    loadHomeLayoutPreferences() {
+                        try {
+                            const raw = localStorage.getItem('ETFManager_HomeLayoutPrefs_V1');
+                            if (!raw) return;
+                            const prefs = JSON.parse(raw);
+                            if (typeof prefs.showHomeAssetDetails === 'boolean') this.showHomeAssetDetails = prefs.showHomeAssetDetails;
+                            if (typeof prefs.showHomeETFList === 'boolean') this.showHomeETFList = prefs.showHomeETFList;
+                        } catch (error) {
+                            console.warn('讀取總覽版面偏好失敗，使用預設版面。', error);
+                        }
+                    },
+                    saveHomeLayoutPreferences() {
+                        try {
+                            localStorage.setItem('ETFManager_HomeLayoutPrefs_V1', JSON.stringify({
+                                showHomeAssetDetails: !!this.showHomeAssetDetails,
+                                showHomeETFList: !!this.showHomeETFList
+                            }));
+                        } catch (error) {
+                            console.warn('儲存總覽版面偏好失敗。', error);
+                        }
+                    },
+                    toggleHomeAssetDetails() {
+                        this.showHomeAssetDetails = !this.showHomeAssetDetails;
+                        this.saveHomeLayoutPreferences();
+                        if (this.showHomeAssetDetails && this.showHomeChart) {
+                            this.$nextTick(() => setTimeout(() => this.renderHomeChart(), 80));
+                        } else if (!this.showHomeAssetDetails && this.homeChartInstance) {
+                            this.homeChartInstance.remove();
+                            this.homeChartInstance = null;
+                        }
+                    },
+                    toggleHomeETFList() {
+                        this.showHomeETFList = !this.showHomeETFList;
+                        this.saveHomeLayoutPreferences();
+                    },
+                    openSystemSettings() {
+                        try { history.pushState({ view: 'systemSettings' }, '', ''); } catch (error) {}
+                        this.currentView = 'systemSettings';
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                    },
+                    closeSystemSettings() {
+                        if (this.currentView !== 'systemSettings') return;
+                        if (history.state && history.state.view === 'systemSettings') {
+                            history.back();
+                        } else {
+                            this.currentView = 'home';
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                    },
+
                     async toggleHomeChart() {
                         this.showHomeChart = !this.showHomeChart;
                         if (this.showHomeChart) {
@@ -5332,7 +5389,7 @@ html {
                                     const occurrenceKey = `${planId}|${currKey}`;
                                     if (suppressed.has(occurrenceKey) || suppressed.has(`legacy-auto|${currKey}`)) continue; // 使用者刪除過的自動扣款，視為已明確取消，不再補回。
                                     if (!Number.isFinite(planAmount) || planAmount <= 0) {
-                                        logs.push(`⚠️ ${currKey}：扣款計畫金額空白或無效，已略過；請至系統設定修正。`);
+                                        logs.push(`⚠️ ${currKey}：扣款計畫金額空白或無效，已略過；請至交易資料修正。`);
                                         continue;
                                     }
                                     const alreadyAdded = this.transactions.some(t => {
@@ -6259,6 +6316,9 @@ html {
                         </div>
                     </div>
                     <div class="flex flex-col gap-2 w-full sm:w-auto items-end">
+                        <button type="button" @click="openSystemSettings()" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 transition-colors">
+                            <i class="fa-solid fa-gear text-blue-600"></i>系統設定
+                        </button>
                         <div x-show="!isStandalone && !globalSettings.hideInstallBtn" class="flex flex-row gap-2 w-full sm:w-auto items-center">
                             <button @click="installApp()" class="w-full sm:w-auto px-4 py-2 h-10 bg-white border border-slate-200 rounded-xl shadow-sm text-blue-500 font-bold text-base hover:text-blue-700 hover:bg-blue-50 hover:-translate-y-1 transition-all flex justify-center items-center">
                                 <i class="fa-solid fa-download mr-2"></i> 安裝 APP
@@ -6278,19 +6338,21 @@ html {
                 <button @click="cloudBackup(false)" :disabled="isCloudSyncing !== ''" class="mt-2 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 disabled:opacity-50">立即重試雲端備份</button>
             </div>
 
-            <div class="bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 rounded-3xl shadow-[0_20px_50px_-12px_rgba(59,130,246,0.5)] border border-white/20 p-4 sm:p-7 mb-8 text-white relative overflow-hidden group transition-transform hover:-translate-y-1 duration-300">
+            <div class="bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 rounded-3xl shadow-[0_20px_50px_-12px_rgba(59,130,246,0.5)] border border-white/20 p-4 sm:p-7 mb-8 text-white relative overflow-hidden group">
                 <button @click="fetchHomePrices()" :disabled="isFetchingHome" class="absolute top-4 right-4 sm:top-5 sm:right-5 z-20 px-3 py-1.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg shadow-sm text-white font-bold text-sm transition-all flex items-center gap-1.5 backdrop-blur-md hover:scale-105 disabled:opacity-60">
                     <i class="fa-solid fa-rotate-right" :class="{'animate-spin': isFetchingHome}"></i> 更新股價
                 </button>
-
                 <div class="absolute -right-6 -bottom-6 text-9xl text-white/10 group-hover:scale-110 transition-transform duration-500 pointer-events-none"><i class="fa-solid fa-chart-pie"></i></div>
                 <div class="absolute top-0 left-0 w-full h-full bg-gradient-to-t from-black/10 to-transparent pointer-events-none"></div>
-
                 <div class="relative z-10 pt-2">
                     <div class="text-sm sm:text-base text-blue-100 font-bold mb-1 tracking-wider drop-shadow-sm">目前所有 ETF 總市值（元）</div>
                     <div class="text-4xl sm:text-6xl font-black tracking-tight mb-5 drop-shadow-md pr-28 sm:pr-36" x-text="formatMoney(totalNetWorth)"></div>
-
-                    <div class="rounded-2xl border border-white/25 bg-white/10 backdrop-blur-md shadow-inner overflow-hidden">
+                    <button type="button" @click="toggleHomeAssetDetails()" :aria-expanded="showHomeAssetDetails" class="mt-1 mb-1 inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-sm sm:text-base font-bold text-white hover:bg-white/20 transition-colors">
+                        <i class="fa-solid" :class="showHomeAssetDetails ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                        <span x-text="showHomeAssetDetails ? '收摺資產明細與趨勢圖' : '展開資產明細與趨勢圖'"></span>
+                    </button>
+                    <div x-show="showHomeAssetDetails" x-cloak x-transition class="pt-3">
+                        <div class="rounded-2xl border border-white/25 bg-white/10 backdrop-blur-md shadow-inner overflow-hidden">
                         <div class="px-4 sm:px-6 pt-5 pb-4 text-center">
                             <div class="text-sm sm:text-base text-blue-100 font-bold tracking-wide mb-1">持有成本(元)</div>
                             <div class="text-3xl sm:text-4xl font-black tracking-tight drop-shadow-sm" x-text="formatMoney(totalGlobalPriceCost)"></div>
@@ -6318,36 +6380,13 @@ html {
                             </div>
                         </div>
                     </div>
-
-                    <details class="mt-4 rounded-2xl border border-blue-200 bg-white/95 text-slate-700 shadow-lg overflow-hidden">
-                        <summary class="group relative cursor-pointer list-none px-4 py-3.5 flex items-center justify-center gap-3 bg-blue-50/70 text-base sm:text-lg font-bold text-blue-700 hover:bg-blue-100 active:bg-blue-100 transition-all">
-                            <span class="flex items-center justify-center gap-2 text-center"><i class="fa-solid fa-chart-column text-blue-600"></i>完整投資歷程與損益分析</span>
-                            <i class="fa-solid fa-chevron-down absolute right-4 text-sm text-blue-500 transition-transform group-open:rotate-180"></i>
-                        </summary>
-                        <div class="px-4 pb-4 pt-1 border-t border-slate-100">
-                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累計買進投入</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(totalGlobalInvested) + ' 元'"></div></div>
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">已實現損益</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(totalGlobalRealizedProfit)" x-text="(totalGlobalRealizedProfit > 0 ? '+ ' : (totalGlobalRealizedProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(totalGlobalRealizedProfit)) + ' 元'"></div></div>
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累積配息淨收入</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(totalGlobalDividendNet) + ' 元'"></div></div>
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累積總損益</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(totalGlobalProfit)" x-text="(totalGlobalProfit > 0 ? '+ ' : (totalGlobalProfit < 0 ? '- ' : '')) + formatMoney(Math.abs(totalGlobalProfit)) + ' 元'"></div></div>
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">完整帳務累積損益率</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(globalROI)" x-text="globalROI !== null ? ((Number(globalROI) > 0 ? '+' : '') + globalROI + '%') : '—'"></div></div>
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">整體年化損益率</div><div class="text-lg font-black mt-1" :class="getPerformanceColorClass(globalAnnualizedROI)" x-text="globalAnnualizedROI !== null ? ((Number(globalAnnualizedROI) > 0 ? '+' : '') + globalAnnualizedROI + '%') : '—'"></div></div>
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">累計賣出淨收回</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(totalGlobalSellNet) + ' 元'"></div></div>
-                                <div class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-bold text-slate-500">配息總額／匯費</div><div class="text-lg font-black text-slate-800 mt-1" x-text="formatMoney(totalGlobalDividendGross) + '／' + formatMoney(totalGlobalDividendFees) + ' 元'"></div></div>
-                            </div>
-                            <p class="text-xs leading-relaxed text-slate-500 mt-3">這裡才彙整過去賣出及配息成果。累積總損益＝已實現損益＋目前未實現損益＋累積配息淨收入；調帳不視為實際買賣或現金流。</p>
-                        </div>
-                    </details>
-                </div>
-            </div>
-
-            <div class="mb-10 w-full">
-                <button @click="toggleHomeChart()" :disabled="Object.keys(etfs).length === 0" class="w-full py-4 bg-white border border-slate-200 text-blue-700 text-lg font-black rounded-2xl shadow-sm hover:shadow-md transition-all flex justify-center items-center gap-3 group disabled:opacity-50 disabled:cursor-not-allowed hover:-translate-y-1">
+                        <div class="mt-5 w-full">
+                <button @click="toggleHomeChart()" :disabled="Object.keys(etfs).length === 0" class="w-full py-3 bg-white/95 border border-white/40 text-blue-700 text-base font-black rounded-xl shadow-md hover:bg-white transition-all flex justify-center items-center gap-3 group disabled:opacity-50 disabled:cursor-not-allowed">
                     <div class="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 shadow-inner group-hover:scale-110 transition-all text-lg"><i class="fa-solid fa-chart-area" :class="{'fa-bounce': isHomeChartLoading}"></i></div>
                     <span x-text="showHomeChart ? '收合總資產趨勢圖' : (isHomeChartLoading ? '資料預載中，點擊強制展開...' : '📊 展開總資產趨勢圖')"></span>
                 </button>
 
-                <div x-show="showHomeChart" class="mt-4 bg-white p-4 sm:p-6 rounded-3xl border border-slate-100 shadow-lg relative" x-cloak x-transition>
+                <div x-show="showHomeChart" class="mt-3 bg-white p-4 sm:p-6 rounded-2xl border border-white/60 shadow-lg relative" x-cloak x-transition>
                     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
                         <div><h3 class="text-xl font-black text-slate-800 flex items-center gap-2"><i class="fa-solid fa-chart-pie text-blue-500"></i> 持有資產與損益歷史曲線</h3><div class="mt-2 inline-flex rounded-lg bg-slate-100 p-1"><button @click="homeChartLayer='price'; renderHomeChart()" class="rounded-md px-3 py-1.5 text-xs font-bold" :class="homeChartLayer==='price'?'bg-white text-blue-700 shadow':'text-slate-500'">第一層｜價格績效</button><button @click="homeChartLayer='accounting'; renderHomeChart()" class="rounded-md px-3 py-1.5 text-xs font-bold" :class="homeChartLayer==='accounting'?'bg-white text-blue-700 shadow':'text-slate-500'">第二層｜完整帳務</button></div></div>
                         <div class="flex bg-slate-100 p-1 rounded-lg shadow-inner shrink-0">
@@ -6400,12 +6439,21 @@ html {
                     <div x-show="!isHomeChartLoading" id="home-lwc-chart" style="width: 100%; min-height: 350px;" class="rounded-xl border border-slate-100 overflow-hidden shadow-inner"></div>
                 </div>
             </div>
-
-            <div class="flex justify-between items-end mb-4 px-1">
-                <h2 class="text-2xl font-bold text-slate-800 drop-shadow-sm">我的存股清單</h2>
+                    </div>
+                </div>
             </div>
 
-            <div class="grid grid-cols-1 gap-5 mb-8">
+            <div class="mb-4 px-1">
+                <button type="button" @click="toggleHomeETFList()" :aria-expanded="showHomeETFList" class="w-full flex items-center justify-between gap-3 rounded-xl px-1 py-2 text-left hover:bg-white/60 transition-colors">
+                    <span class="text-2xl font-bold text-slate-800 drop-shadow-sm">我的存股清單</span>
+                    <span class="flex items-center gap-2 shrink-0 text-sm font-bold text-slate-500">
+                        <span x-text="Object.keys(etfs).length + ' 檔 ETF'"></span>
+                        <i class="fa-solid" :class="showHomeETFList ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                    </span>
+                </button>
+            </div>
+
+            <div x-show="showHomeETFList" x-cloak x-transition class="grid grid-cols-1 gap-5 mb-8">
                 <div x-show="Object.keys(etfs).length === 0" class="col-span-full py-20 flex flex-col items-center justify-center text-slate-400 bg-white/60 backdrop-blur-sm rounded-3xl border-2 border-dashed border-slate-300 shadow-inner">
                     <div class="text-6xl mb-4 opacity-50 drop-shadow-md"><i class="fa-solid fa-folder-open text-blue-200"></i></div>
                     <p class="text-2xl font-bold text-slate-600 mb-2">目前清單空空如也</p>
@@ -6458,8 +6506,44 @@ html {
                 </div>
             </div>
 
-            <!-- 🎯 全新 GAS 雲端與本機備份中心 (套用實體按壓回饋樣式) -->
-            <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 mt-8 mb-8">
+
+            <div class="text-center pb-8 pt-4">
+                <p class="text-sm font-bold text-slate-400/80 flex items-center justify-center gap-2">
+                    蔡宏和製作 20260501
+                </p>
+            </div>
+        </div>
+
+        
+        <div x-show="currentView === 'systemSettings'" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-2" x-transition:enter-end="opacity-100 translate-y-0" x-cloak>
+            <div class="max-w-4xl mx-auto">
+                <header class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center text-xl"><i class="fa-solid fa-gear"></i></div>
+                        <div>
+                            <h1 class="text-2xl sm:text-3xl font-black text-slate-800">系統設定</h1>
+                            <p class="mt-1 text-sm font-semibold text-slate-500">管理本裝置權限、資料備份與系統連線</p>
+                        </div>
+                    </div>
+                    <button type="button" @click="closeSystemSettings()" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 shadow-sm hover:bg-slate-50 hover:text-blue-700 transition-colors">
+                        <i class="fa-solid fa-arrow-left"></i>返回總覽
+                    </button>
+                </header>
+
+                <div class="space-y-6">
+                    <div id="advanced-mode-panel" x-show="isAdvancedMode()" x-cloak class="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5 shadow-sm">
+      <div class="mb-3 flex items-center justify-between gap-3">
+        <h3 class="font-black text-indigo-900"><i class="fa-solid fa-shield-halved mr-2"></i>進階模式管理</h3>
+        <span class="rounded-full bg-indigo-100 px-3 py-1 text-xs font-black text-indigo-700">已啟用</span>
+      </div>
+      <p class="mb-4 text-sm leading-relaxed text-indigo-900" x-show="currentAccountType === 'advanced'">個人進階帳號固定使用進階模式；登入帳號後會由雲端自動確認身分，不必再另外開啟或輸入進階模式密碼。</p>
+      <p class="mb-4 text-sm leading-relaxed text-indigo-900" x-show="currentAccountType !== 'advanced'">本裝置通過進階模式驗證後，可管理目前登入帳號的類型；登入共看帳號時也會取得完整編輯權限。此模式密碼與帳號登入密碼分開管理。</p>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <button x-show="currentAccountType !== 'advanced'" @click="openAdvancedPasswordChangeModal()" class="rounded-xl border border-indigo-200 bg-white px-4 py-3 font-bold text-indigo-800 hover:bg-indigo-100"><i class="fa-solid fa-key mr-2"></i>修改進階模式密碼</button>
+        <button x-show="currentAccountType !== 'advanced'" @click="exitAdvancedMode()" class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 font-bold text-amber-800 hover:bg-amber-100"><i class="fa-solid fa-power-off mr-2"></i>關閉進階模式</button>
+      </div>
+    </div>
+                    <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 mt-8 mb-8">
                 <!-- 🎯 修改為：全系統備份還原 -->
                 <label style="display:block; font-size:18px; font-weight:900; text-align:center; color:#7f8fa6; margin-bottom: 10px;">
                     全系統備份還原
@@ -6486,14 +6570,59 @@ html {
                 <!-- 隱藏的檔案上傳元件 (供本機還原使用) -->
                 <input type="file" id="file-input-home" accept=".json" style="display:none;" @change="importSystemBackup($event)">
             </div>
-            <div class="text-center pb-8 pt-4">
-                <p class="text-sm font-bold text-slate-400/80 flex items-center justify-center gap-2">
-                    蔡宏和製作 20260501
-                </p>
+                    <div class="bg-white p-6 md:p-8 rounded-2xl border border-slate-200 shadow-[0_4px_15px_rgb(0,0,0,0.02)] mb-8">
+        <h3 class="font-black text-slate-800 mb-2 text-xl flex items-center gap-2">
+          <span class="w-8 h-8 rounded bg-purple-100 text-purple-600 flex items-center justify-center text-sm shadow-inner">
+            <i class="fa-solid fa-satellite-dish"></i>
+          </span> 系統連線診斷工具
+        </h3>
+        <p class="text-sm font-bold text-slate-500 mb-6">若遇到股價無法更新或無限轉圈圈，可一鍵測試目前各大免費通道的存活狀態與反應速度。</p>
+
+        <div class="space-y-3 mb-6">
+          <template x-for="res in diagnosticResults" :key="res.id">
+            <div class="flex items-center justify-between p-3 sm:p-4 rounded-xl border transition-colors shadow-sm" :class="{'border-emerald-200 bg-emerald-50/50': res.status === 'success', 'border-red-200 bg-red-50/50': res.status === 'error', 'border-blue-200 bg-blue-50/50': res.status === 'testing', 'border-slate-100 bg-slate-50': res.status === 'idle'}">
+              <div class="flex items-center gap-3 w-full">
+                <div class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center font-black shadow-inner" :class="{'text-slate-400 bg-white border border-slate-200': res.status === 'idle', 'text-blue-500 bg-white border border-blue-200': res.status === 'testing', 'text-emerald-500 bg-white border border-emerald-200': res.status === 'success', 'text-red-500 bg-white border border-red-200': res.status === 'error'}">
+                  <i class="fa-solid text-lg" :class="{'fa-minus': res.status === 'idle', 'fa-spinner fa-spin': res.status === 'testing', 'fa-check': res.status === 'success', 'fa-xmark': res.status === 'error'}"></i>
+                </div>
+                <div class="w-full">
+                  <div class="font-black text-slate-700 text-sm sm:text-base" x-text="res.name"></div>
+                  <div class="text-xs font-bold text-slate-500 mt-1 flex flex-col gap-1.5" x-show="res.status !== 'idle'">
+                    <div x-show="res.status === 'testing'">通訊測試中...</div>
+                    <div x-show="res.status === 'success' || res.status === 'error'" x-text="'反應延遲: ' + res.time + ' ms'"></div>
+                    <div x-show="res.status === 'error'">
+                      <span class="text-red-600 bg-red-100 px-2 py-0.5 rounded shadow-sm" x-text="res.error"></span>
+                    </div>
+                    <div x-show="res.status === 'success'">
+                      <span class="text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded shadow-sm">連線成功</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <div class="bg-red-50 border border-red-100 rounded-xl p-3 mb-4 flex items-start gap-2">
+          <div class="text-red-500 mt-0.5"><i class="fa-solid fa-triangle-exclamation"></i></div>
+          <div class="text-sm font-bold text-red-600 leading-relaxed">
+            強烈警語：請勿頻繁測試！短時間內密集連線，將觸發伺服器防禦機制，導致您的 IP 被暫時封鎖無法抓取股價。每次測試後需等待 30 秒冷卻。
+          </div>
+        </div>
+
+        <button @click="runDiagnostics()" :disabled="isRunningDiagnostics || diagCooldown > 0" class="w-full py-4 bg-purple-600 text-white font-black text-lg rounded-xl shadow-md hover:bg-purple-700 hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed hover:-translate-y-1 active:translate-y-0 disabled:hover:-translate-y-0">
+          <i class="fa-solid fa-satellite-dish mr-2" :class="{'fa-beat': isRunningDiagnostics}"></i>
+          <span x-text="isRunningDiagnostics ? '跨海診斷通訊中，請稍候...' : (diagCooldown > 0 ? '系統冷卻中，請等待 ' + diagCooldown + ' 秒' : '開始連線診斷')"></span>
+        </button>
+      </div>
+                </div>
+                <div class="text-center pb-8 pt-6">
+                    <button type="button" @click="closeSystemSettings()" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50"><i class="fa-solid fa-arrow-left"></i>返回總覽</button>
+                </div>
             </div>
         </div>
 
-        <div x-show="currentView === 'detail'" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-2" x-transition:enter-end="opacity-100 translate-y-0" x-cloak>
+<div x-show="currentView === 'detail'" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-2" x-transition:enter-end="opacity-100 translate-y-0" x-cloak>
 
             <div class="fixed top-0 left-0 right-0 z-[100] bg-white/95 backdrop-blur-xl border-b border-slate-200 shadow-sm transform transition-transform duration-300 ease-in-out pt-[env(safe-area-inset-top,0px)]" :class="(isScrolled && !isFullscreenHistory) ? 'translate-y-0' : '-translate-y-full'">
                 <div class="max-w-4xl mx-auto px-4 sm:px-6 py-2 pb-3">
@@ -6509,7 +6638,7 @@ html {
                         <button @click="activeTab = 'dashboard'; window.scrollTo({top:0, behavior:'smooth'})" class="flex-shrink-0 min-w-[70px] flex-1 py-2 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'dashboard' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">主控台</button>
                         <button @click="activeTab = 'report'; window.scrollTo({top:0, behavior:'smooth'})" class="flex-shrink-0 min-w-[70px] flex-1 py-2 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'report' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">深度報告</button>
                         <button @click="activeTab = 'withdraw'; window.scrollTo({top:0, behavior:'smooth'})" class="flex-shrink-0 min-w-[70px] flex-1 py-2 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'withdraw' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">動態提領</button>
-                        <button @click="handleSettingsNavClick()" data-settings-secret-trigger="sticky" class="flex-shrink-0 min-w-[70px] flex-1 py-2 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'settings' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">系統設定</button>
+                        <button @click="handleSettingsNavClick()" data-settings-secret-trigger="sticky" class="flex-shrink-0 min-w-[70px] flex-1 py-2 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'settings' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">交易資料</button>
                     </div>
                 </div>
             </div>
@@ -6636,7 +6765,7 @@ html {
   <button @click="activeTab = 'dashboard'" class="flex-shrink-0 min-w-[70px] flex-1 py-3 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'dashboard' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">主控台</button>
   <button @click="activeTab = 'report'" class="flex-shrink-0 min-w-[70px] flex-1 py-3 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'report' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">深度報告</button>
   <button @click="activeTab = 'withdraw'" class="flex-shrink-0 min-w-[70px] flex-1 py-3 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'withdraw' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">動態提領</button>
-  <button id="settings-nav-secret-trigger" @click="handleSettingsNavClick()" class="flex-shrink-0 min-w-[70px] flex-1 py-3 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'settings' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">系統設定</button>
+  <button id="settings-nav-secret-trigger" @click="handleSettingsNavClick()" class="flex-shrink-0 min-w-[70px] flex-1 py-3 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'settings' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">交易資料</button>
 </div>
 </header>
 
@@ -7010,7 +7139,7 @@ html {
               <div class="bg-white px-5 py-4 rounded-xl border border-slate-200 shadow-sm">
                 <p class="text-base font-bold text-slate-800 mb-2">💡 您目前的狀態：</p>
                 <p class="text-base text-slate-600 font-medium" x-show="currentAvgCost > 0">您的平均成本為 <span class="font-black text-slate-800 text-xl" x-text="currentAvgCost"></span> 元。目前市價 <span x-show="currentPrice <= currentAvgCost" class="text-green-600 font-bold">低於您的均價，有攤平空間。</span><span x-show="currentPrice > currentAvgCost" class="text-red-500 font-bold">高於您的均價，目前為獲利狀態。</span></p>
-                <p class="text-base text-slate-400 font-bold" x-show="currentAvgCost === 0">您尚無成本資料，請至「系統設定」輸入或匯入明細。</p>
+                <p class="text-base text-slate-400 font-bold" x-show="currentAvgCost === 0">您尚無成本資料，請至「交易資料」輸入或匯入明細。</p>
               </div>
             </div>
           </div>
@@ -7386,23 +7515,12 @@ html {
     <div class="relative z-10 mb-8 pb-4 border-b border-slate-100">
       <h2 class="text-2xl font-black text-slate-800 flex items-center gap-3">
         <div class="w-10 h-10 bg-slate-100 text-slate-600 rounded-full flex items-center justify-center text-lg shadow-inner"><i class="fa-solid fa-sliders"></i></div>
-        系統設定 <span class="text-blue-600 text-xl"> (<span x-text="activeETF"></span>)</span>
+        交易資料 <span class="text-blue-600 text-xl"> (<span x-text="activeETF"></span>)</span>
       </h2>
     </div>
 
     <div class="space-y-8 relative z-10">
-    <div id="advanced-mode-panel" x-show="isAdvancedMode()" x-cloak class="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5 shadow-sm">
-      <div class="mb-3 flex items-center justify-between gap-3">
-        <h3 class="font-black text-indigo-900"><i class="fa-solid fa-shield-halved mr-2"></i>進階模式管理</h3>
-        <span class="rounded-full bg-indigo-100 px-3 py-1 text-xs font-black text-indigo-700">已啟用</span>
-      </div>
-      <p class="mb-4 text-sm leading-relaxed text-indigo-900" x-show="currentAccountType === 'advanced'">個人進階帳號固定使用進階模式；登入帳號後會由雲端自動確認身分，不必再另外開啟或輸入進階模式密碼。</p>
-      <p class="mb-4 text-sm leading-relaxed text-indigo-900" x-show="currentAccountType !== 'advanced'">本裝置通過進階模式驗證後，可管理目前登入帳號的類型；登入共看帳號時也會取得完整編輯權限。此模式密碼與帳號登入密碼分開管理。</p>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <button x-show="currentAccountType !== 'advanced'" @click="openAdvancedPasswordChangeModal()" class="rounded-xl border border-indigo-200 bg-white px-4 py-3 font-bold text-indigo-800 hover:bg-indigo-100"><i class="fa-solid fa-key mr-2"></i>修改進階模式密碼</button>
-        <button x-show="currentAccountType !== 'advanced'" @click="exitAdvancedMode()" class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 font-bold text-amber-800 hover:bg-amber-100"><i class="fa-solid fa-power-off mr-2"></i>關閉進階模式</button>
-      </div>
-    </div>
+    
 
       <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-[0_4px_15px_rgb(0,0,0,0.02)]">
         <h3 class="font-black text-slate-800 mb-2 text-lg flex items-center gap-2"><span class="w-6 h-6 rounded bg-blue-100 text-blue-600 flex items-center justify-center text-sm">1</span> 既有庫存設定</h3>
@@ -7614,51 +7732,7 @@ html {
 
       <div class="h-6"></div>
 
-      <div class="bg-white p-6 md:p-8 rounded-2xl border border-slate-200 shadow-[0_4px_15px_rgb(0,0,0,0.02)] mb-8">
-        <h3 class="font-black text-slate-800 mb-2 text-xl flex items-center gap-2">
-          <span class="w-8 h-8 rounded bg-purple-100 text-purple-600 flex items-center justify-center text-sm shadow-inner">
-            <i class="fa-solid fa-satellite-dish"></i>
-          </span> 系統連線診斷工具
-        </h3>
-        <p class="text-sm font-bold text-slate-500 mb-6">若遇到股價無法更新或無限轉圈圈，可一鍵測試目前各大免費通道的存活狀態與反應速度。</p>
-
-        <div class="space-y-3 mb-6">
-          <template x-for="res in diagnosticResults" :key="res.id">
-            <div class="flex items-center justify-between p-3 sm:p-4 rounded-xl border transition-colors shadow-sm" :class="{'border-emerald-200 bg-emerald-50/50': res.status === 'success', 'border-red-200 bg-red-50/50': res.status === 'error', 'border-blue-200 bg-blue-50/50': res.status === 'testing', 'border-slate-100 bg-slate-50': res.status === 'idle'}">
-              <div class="flex items-center gap-3 w-full">
-                <div class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center font-black shadow-inner" :class="{'text-slate-400 bg-white border border-slate-200': res.status === 'idle', 'text-blue-500 bg-white border border-blue-200': res.status === 'testing', 'text-emerald-500 bg-white border border-emerald-200': res.status === 'success', 'text-red-500 bg-white border border-red-200': res.status === 'error'}">
-                  <i class="fa-solid text-lg" :class="{'fa-minus': res.status === 'idle', 'fa-spinner fa-spin': res.status === 'testing', 'fa-check': res.status === 'success', 'fa-xmark': res.status === 'error'}"></i>
-                </div>
-                <div class="w-full">
-                  <div class="font-black text-slate-700 text-sm sm:text-base" x-text="res.name"></div>
-                  <div class="text-xs font-bold text-slate-500 mt-1 flex flex-col gap-1.5" x-show="res.status !== 'idle'">
-                    <div x-show="res.status === 'testing'">通訊測試中...</div>
-                    <div x-show="res.status === 'success' || res.status === 'error'" x-text="'反應延遲: ' + res.time + ' ms'"></div>
-                    <div x-show="res.status === 'error'">
-                      <span class="text-red-600 bg-red-100 px-2 py-0.5 rounded shadow-sm" x-text="res.error"></span>
-                    </div>
-                    <div x-show="res.status === 'success'">
-                      <span class="text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded shadow-sm">連線成功</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </template>
-        </div>
-
-        <div class="bg-red-50 border border-red-100 rounded-xl p-3 mb-4 flex items-start gap-2">
-          <div class="text-red-500 mt-0.5"><i class="fa-solid fa-triangle-exclamation"></i></div>
-          <div class="text-sm font-bold text-red-600 leading-relaxed">
-            強烈警語：請勿頻繁測試！短時間內密集連線，將觸發伺服器防禦機制，導致您的 IP 被暫時封鎖無法抓取股價。每次測試後需等待 30 秒冷卻。
-          </div>
-        </div>
-
-        <button @click="runDiagnostics()" :disabled="isRunningDiagnostics || diagCooldown > 0" class="w-full py-4 bg-purple-600 text-white font-black text-lg rounded-xl shadow-md hover:bg-purple-700 hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed hover:-translate-y-1 active:translate-y-0 disabled:hover:-translate-y-0">
-          <i class="fa-solid fa-satellite-dish mr-2" :class="{'fa-beat': isRunningDiagnostics}"></i>
-          <span x-text="isRunningDiagnostics ? '跨海診斷通訊中，請稍候...' : (diagCooldown > 0 ? '系統冷卻中，請等待 ' + diagCooldown + ' 秒' : '開始連線診斷')"></span>
-        </button>
-      </div>
+      
 
       <div class="pt-8 border-t border-slate-200 text-center">
         <button @click="confirmDeleteETF(activeETF)" class="px-6 py-3 bg-red-50 text-red-600 font-bold rounded-xl hover:bg-red-100 hover:text-red-700 transition-all border border-red-100"><i class="fa-solid fa-trash-can mr-1"></i> 刪除此追蹤標的</button>
