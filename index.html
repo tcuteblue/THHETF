@@ -282,7 +282,7 @@ html {
                             <div class="rounded-2xl border border-blue-100 bg-blue-50 p-4">
                                 <div class="flex items-center gap-2 text-sm font-bold text-blue-800"><i class="fa-solid fa-circle-check"></i>目前登入帳號</div>
                                 <div class="mt-1 break-words text-lg font-black text-slate-900" x-text="currentAccountName || primaryAccountName"></div>
-                                <p class="mt-1 text-xs font-bold text-blue-800" x-text="accountTypeLabel(currentAccountType) + (currentAccountType === 'coview' ? (coviewEditMode ? '・進階模式完整權限' : '・唯讀') : '')"></p>
+                                <p class="mt-1 text-xs font-bold text-blue-800" x-text="accountTypeLabel(currentAccountType) + (currentAccountType === 'coview' ? (coviewEditMode ? '・可編輯' : '・唯讀') : '')"></p>
                                 <p class="mt-1 text-xs leading-relaxed text-blue-800">此裝置會保留登入狀態，下次開啟程式不必重新輸入帳密。</p>
                             </div>
                             <button x-show="currentAccountType !== 'coview' || (isAdvancedMode() && hasValidAdvancedAuthToken())" @click="showAccountManagerScreen('rename')" class="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left hover:bg-slate-50">
@@ -317,7 +317,7 @@ html {
                                 <button @click="changeCurrentAccountType()" :disabled="accountTypeChangeBusy || accountTypeTarget === currentAccountType" class="w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-black text-white disabled:opacity-50" x-text="accountTypeChangeBusy ? '正在安全變更…' : '確認變更目前帳號類型'"></button>
                             </div>
                             <div x-show="currentAccountType === 'coview'" class="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                                <p class="text-sm leading-relaxed text-slate-700" x-text="coviewEditMode ? '本裝置已開啟進階模式，可完整編輯此共看帳號。' : '此共看帳號目前為唯讀。若要編輯，請先在本裝置開啟進階模式。'"></p>
+                                <p class="text-sm leading-relaxed text-slate-700" x-text="coviewEditMode ? '此共看帳號目前可完整編輯。' : '此共看帳號目前為唯讀。'"></p>
                                 <p class="text-xs text-slate-500" x-text="'雲端最後更新：' + (accountCloudUpdatedAt ? formatAccountTimestamp(accountCloudUpdatedAt) : '尚無更新時間')"></p>
                                 <button @click="manualRefreshCoview()" :disabled="coviewHistoryBusy || accountManagerBusy" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-700">重新整理共看資料</button>
                                 <button x-show="coviewEditMode" @click="loadCoviewHistory()" :disabled="coviewHistoryBusy" class="w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-black text-white" x-text="coviewHistoryBusy ? '讀取歷史版本…' : '查看／還原歷史版本'"></button>
@@ -924,6 +924,8 @@ html {
                     accountNewPasswordConfirmInput: '',
                     accountPasswordChangeMessage: '',
                     advancedModeEnabled: false,
+                    settingsSecretTapCount: 0,
+                    settingsSecretTapTimer: null,
                     advancedAuthToken: '',
                     currentAccountType: 'general',
                     coviewEditMode: false,
@@ -933,8 +935,6 @@ html {
                     coviewHistoryItems: [],
                     coviewHistoryBusy: false,
                     coviewHistoryMessage: '',
-                    settingsSecretTapCount: 0,
-                    settingsSecretTapTimer: null,
                     showAdvancedPasswordModal: false,
                     advancedPasswordInput: '',
                     advancedPasswordMessage: '',
@@ -1864,7 +1864,7 @@ html {
                         const requestedAccountId = String(payload?.__accountId || payload?.accountId || this.currentAccountId || '');
                         const isCurrentObserverReadOnly = this.isObserverReadOnly() && requestedAccountId === String(this.currentAccountId || '');
                         if (isCurrentObserverReadOnly && ['etf_backup_account', 'etf_rename_account', 'etf_change_account_password'].includes(action)) {
-                            throw new Error('目前檢視帳號為唯讀模式，請先開啟進階模式。');
+                            throw new Error('目前檢視帳號為唯讀模式，無法進行此操作。');
                         }
                         const { __sessionToken, __accountId, ...apiPayload } = payload || {};
                         const body = { action, ...apiPayload };
@@ -2046,24 +2046,30 @@ html {
                         this.advancedModeEnabled = localStorage.getItem(ETF_ADVANCED_MODE_KEY) === '1' && tokenValid;
                         this.coviewEditMode = this.currentAccountType === 'coview' && this.advancedModeEnabled;
                     },
-                    recordSettingsSecretTap() {
-                        this.settingsSecretTapCount += 1;
-                        if (this.settingsSecretTapTimer) clearTimeout(this.settingsSecretTapTimer);
-                        if (this.settingsSecretTapCount >= 5) {
+                    handleTradeDataNavClick() {
+                        this.activeTab = 'settings';
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+
+                        // 隱藏入口：一般／共看帳號在 2.5 秒內連點「交易資料」5 次，才顯示密碼驗證。
+                        // 已具備權限的裝置及個人進階帳號不需要此入口。
+                        if (this.currentAccountType === 'advanced' || this.isAdvancedMode()) {
                             this.settingsSecretTapCount = 0;
+                            if (this.settingsSecretTapTimer) clearTimeout(this.settingsSecretTapTimer);
                             this.settingsSecretTapTimer = null;
-                            this.openAdvancedPasswordModal();
                             return;
                         }
+                        this.settingsSecretTapCount += 1;
+                        if (this.settingsSecretTapTimer) clearTimeout(this.settingsSecretTapTimer);
                         this.settingsSecretTapTimer = setTimeout(() => {
                             this.settingsSecretTapCount = 0;
                             this.settingsSecretTapTimer = null;
                         }, 2500);
-                    },
-                    handleSettingsNavClick() {
-                        this.activeTab = 'settings';
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                        this.recordSettingsSecretTap();
+                        if (this.settingsSecretTapCount >= 5) {
+                            this.settingsSecretTapCount = 0;
+                            clearTimeout(this.settingsSecretTapTimer);
+                            this.settingsSecretTapTimer = null;
+                            this.openAdvancedPasswordModal();
+                        }
                     },
                     openAdvancedPasswordModal() {
                         if (this.currentAccountType === 'advanced') {
@@ -2816,7 +2822,7 @@ html {
                         this.investmentPlansDraft = this.buildInvestmentPlansDraft();
                     },
                     openBaseInventoryEditor() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         this.baseSharesDraft = String(this.baseShares ?? 0);
                         this.baseAvgCostDraft = String(this.baseAvgCost ?? 0);
                         this.showBaseInventoryEditor = true;
@@ -2827,13 +2833,13 @@ html {
                         this.showBaseInventoryEditor = false;
                     },
                     clearBaseInventory() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         this.pendingDeleteType = 'baseInventory';
                         this.confirmBoxText = '⚠️ 確定要清除目前標的的既有庫存設定嗎？\n持有股數與均價將設為 0，但所有交易明細都會保留。此操作會同步儲存，請確認交易明細沒有重複計算這批庫存。';
                         this.showConfirmBox = true;
                     },
                     saveBaseInventorySettings() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         const sharesText = String(this.baseSharesDraft ?? '').trim();
                         const costText = String(this.baseAvgCostDraft ?? '').trim();
                         if (!sharesText || !costText) return this.showMsg('請完整填寫既有持有股數與既有持有均價；若沒有既有庫存，請填 0。');
@@ -2858,7 +2864,7 @@ html {
                         this.showInvestmentPlanEditor = false;
                     },
                     saveInvestmentPlanSettings() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         const plans = Array.isArray(this.investmentPlansDraft) ? this.investmentPlansDraft : [];
                         const normalized = [];
                         for (let i = 0; i < plans.length; i++) {
@@ -2883,7 +2889,7 @@ html {
                     },
                     // 對系統設定欄位比較修改前後的值；沒實際變更只存本機，不備份雲端。
                     saveSettingChange(event, numeric = false) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         const el = event && event.target;
                         if (!el) return this.saveData(false);
                         const previous = el.dataset ? el.dataset.previousValue : undefined;
@@ -2902,7 +2908,7 @@ html {
                     },
 
                     saveSWRSettings() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         const prior = this.activeETF && this.etfs[this.activeETF]
                             ? Number(this.etfs[this.activeETF].swrRate ?? 4.0)
                             : Number(this.swrRate);
@@ -3203,7 +3209,7 @@ html {
 
                     // 交易明細在清單中唯讀；只有開啟編輯視窗並按下儲存才會修改正式資料。
                     openNewTransactionEditor() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         this.isTransactionMultiSelect = false;
                         this.selectedTransactionIds = [];
                         this.transactionEditorMode = 'add';
@@ -3375,7 +3381,7 @@ html {
                         return 0;
                     },
                     saveTransactionEditor() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return false; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return false; }
                         this.transactionEditorError = '';
                         try {
                             return this.commitTransactionEditorDraft();
@@ -3387,7 +3393,7 @@ html {
                         }
                     },
                     commitTransactionEditorDraft() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return false; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return false; }
                         const d = JSON.parse(JSON.stringify(this.transactionDraft || {}));
                         if (!this.isValidDateString(String(d.date || ''))) {
                             this.transactionEditorError = '請選擇有效的交易日期。'; return;
@@ -3518,15 +3524,15 @@ html {
                     // 多帳號雲端備份：手動與自動備份共用當前帳號的唯一檔案。
                     async cloudBackup(isAuto = false, attempt = 0) {
                         if (this.isObserverReadOnly()) {
-                            if (!isAuto) this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。');
+                            if (!isAuto) this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。');
                             return false;
                         }
                         if (!this.isAdvancedMode() && !isAuto) {
-                            this.showMsg('一般模式會自動雲端備份；手動雲端備份請先切換至進階模式。');
+                            this.showMsg('目前帳號不提供手動雲端備份。');
                             return false;
                         }
                         if (this.currentAccountType === 'general' && !isAuto) {
-                            this.showMsg('一般帳號採本機優先方式；如需手動雲端管理，請先明確升級為進階帳號。');
+                            this.showMsg('目前帳號不提供手動雲端備份。');
                             return false;
                         }
                         if (!this.currentAccountId) {
@@ -3657,8 +3663,8 @@ html {
 
                     // 手動還原：讀取目前帳號的唯一雲端備份檔。
                     async cloudRestore() {
-                        if (!this.isAdvancedMode()) return this.showMsg('一般模式不提供雲端還原；請先通過進階模式密碼驗證。');
-                        if (this.currentAccountType !== 'advanced' && this.currentAccountType !== 'coview') return this.showMsg('一般帳號採本機優先方式；如需手動雲端還原，請先變更為個人進階帳號或共看帳號。');
+                        if (!this.isAdvancedMode()) return this.showMsg('目前帳號不提供雲端還原。');
+                        if (this.currentAccountType !== 'advanced' && this.currentAccountType !== 'coview') return this.showMsg('目前帳號不提供手動雲端還原。');
                         if (!this.currentAccountId) return this.showMsg('請先選擇帳號。');
                         if (!confirm('⚠️ 雲端還原將會以雲端最新資料取代目前帳號的本機資料。\n\n系統會先保留一份本地復原快照。確定要繼續嗎？')) return;
                         this.isCloudSyncing = 'restore';
@@ -4594,7 +4600,7 @@ html {
                        🔄 頁面導航與操作邏輯區塊
                        ========================================================= */
                     addNewETF() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         let code = this.newETFCode.trim(); 
                         if(!code) return this.showMsg("請輸入 ETF 代號");
                         if(this.etfs[code]) return this.showMsg("此標的已經在您的追蹤清單中！");
@@ -4606,7 +4612,7 @@ html {
                     },
 
                     confirmDeleteETF(code) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         this.pendingDeleteId = code; 
                         this.pendingDeleteType = 'etf'; 
                         this.confirmBoxText = `⚠️ 警告：確定要永久刪除標的「${code}」嗎？\n此操作將清空該標的的所有庫存與歷史紀錄，且無法復原！`; 
@@ -5325,7 +5331,7 @@ html {
                         }
                     },
                     restoreRetirementBase(index) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         const plan = this.ensureRetirementPlan();
                         const target = plan.history[index];
                         if (!target || !confirm(`確定恢復 ${target.baseDate || '未標示日期'} 的退休基準嗎？目前基準會先保存到歷史紀錄。`)) return;
@@ -5990,7 +5996,7 @@ html {
                         if (this.isTransactionMultiSelect) this.toggleTransactionSelection(id); else this.openTransactionEditor(id);
                     },
                     requestBatchRecurringChange(value) {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         const selected = this.selectedTransactions;
                         const buyRows = selected.filter(t => t.action === 'buy');
                         if (!selected.length) return this.showMsg('請先勾選要批次修改的交易明細。');
@@ -6005,7 +6011,7 @@ html {
                         this.showConfirmBox = true;
                     },
                     requestBatchDeleteTransactions() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         const selected = this.selectedTransactions;
                         if (!selected.length) return this.showMsg('請先勾選要刪除的交易明細。');
                         this.pendingDeleteIds = selected.map(t => String(t.id));
@@ -6020,7 +6026,7 @@ html {
                     /* =========================================================
                        🗑️ 刪除與全系統備份還原操作
                        ========================================================= */
-                    confirmRemoveTransaction(id) { if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; } this.pendingDeleteId = id; this.pendingDeleteType = 'single'; this.confirmBoxText = '確定要刪除這筆紀錄嗎？若是自動扣款，刪除後本次計畫也會標記為已取消，不會自動補回。'; this.showConfirmBox = true; },
+                    confirmRemoveTransaction(id) { if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; } this.pendingDeleteId = id; this.pendingDeleteType = 'single'; this.confirmBoxText = '確定要刪除這筆紀錄嗎？若是自動扣款，刪除後本次計畫也會標記為已取消，不會自動補回。'; this.showConfirmBox = true; },
                     suppressDeletedAutoOccurrences(records) {
                         const keys = new Set(Array.isArray(this.skippedAutoOccurrences) ? this.skippedAutoOccurrences.map(String) : []);
                         (records || []).forEach(t => {
@@ -6042,7 +6048,7 @@ html {
                         return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                     },
                     openClearTransactionsModal() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         const dates = (this.transactions || []).map(t => this.normalizeTransactionDate(t && t.date)).filter(Boolean).sort();
                         this.clearTransactionsMode = 'range';
                         this.clearDateFrom = dates[0] || '';
@@ -6058,7 +6064,7 @@ html {
                         }).length;
                     },
                     requestClearTransactions() {
-                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         const count = this.clearTransactionsPreviewCount;
                         if (count <= 0) return this.showMsg(this.clearTransactionsMode === 'all' ? '目前沒有交易明細可刪除。' : '這個日期區間沒有可刪除的交易明細，或起訖日期不正確。');
                         if (this.clearTransactionsMode === 'range') {
@@ -6078,7 +6084,7 @@ html {
                     },
 
                     executeConfirmAction() {
-                        if (this.isObserverReadOnly()) { this.closeConfirmBox(); this.showMsg('目前檢視帳號為唯讀模式，請先開啟進階模式。'); return; }
+                        if (this.isObserverReadOnly()) { this.closeConfirmBox(); this.showMsg('目前檢視帳號為唯讀模式，無法進行此操作。'); return; }
                         if (this.pendingDeleteType === 'single') { 
                             const priorCount = this.transactions.length;
                             this.suppressDeletedAutoOccurrences(this.transactions.filter(t => t.id === this.pendingDeleteId));
@@ -6330,12 +6336,6 @@ html {
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
                         </div>
-                        <div x-show="advancedModeEnabled && globalSettings.lastBackupTime" class="w-full text-base sm:text-lg font-bold text-slate-500 bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm flex items-center gap-2">
-                            <i class="fa-solid" :class="accountDirty ? 'fa-cloud-arrow-up text-amber-500' : 'fa-cloud-check text-emerald-500'"></i><span x-text="accountDirty ? '待同步｜最後成功備份：' : '最後備份：'"></span><span x-text="globalSettings.lastBackupTime || '尚未備份'"></span>
-                        </div>
-                        <button type="button" @click="openSystemSettings()" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 transition-colors">
-                            <i class="fa-solid fa-gear text-blue-600"></i>系統設定
-                        </button>
                     </div>
                 </div>
             </header>
@@ -6553,6 +6553,31 @@ html {
             </div>
 
 
+            <section class="mt-8 mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div class="flex items-start gap-3 border-b border-slate-100 bg-slate-50/80 px-4 py-4 sm:px-5">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 text-lg"><i class="fa-solid fa-toolbox"></i></div>
+                    <div class="min-w-0">
+                        <h2 class="text-lg sm:text-xl font-black text-slate-800">系統與資料管理</h2>
+                        <p class="mt-1 text-sm font-medium leading-relaxed text-slate-500">查看資料狀態與維護系統</p>
+                    </div>
+                </div>
+                <div class="p-4 sm:p-5">
+                    <div class="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
+                        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 shadow-sm">
+                            <i class="fa-solid" :class="advancedModeEnabled ? (accountDirty ? 'fa-cloud-arrow-up text-amber-500' : 'fa-cloud-check text-emerald-600') : 'fa-cloud text-slate-400'"></i>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm font-black text-slate-700" x-text="advancedModeEnabled ? (accountDirty ? '雲端資料待同步' : '最後成功備份') : (accountDirty ? '資料待同步' : '資料狀態正常')"></div>
+                            <div class="mt-0.5 text-xs font-semibold text-slate-500" x-text="advancedModeEnabled ? (globalSettings.lastBackupTime || '尚無備份紀錄') : '資料變更後會自動同步。'"></div>
+                        </div>
+                    </div>
+                    <button type="button" @click="openSystemSettings()" class="mt-3 flex w-full items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3.5 text-left font-black text-blue-800 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-100">
+                        <span class="flex items-center gap-2"><i class="fa-solid fa-gear"></i>系統設定</span>
+                        <span class="flex items-center gap-2 text-xs font-bold text-blue-600"><span>進入管理</span><i class="fa-solid fa-chevron-right"></i></span>
+                    </button>
+                </div>
+            </section>
+
             <div class="text-center pb-8 pt-4">
                 <p class="text-sm font-bold text-slate-400/80 flex items-center justify-center gap-2">
                     蔡宏和製作 20260501
@@ -6568,7 +6593,7 @@ html {
                         <div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center text-xl"><i class="fa-solid fa-gear"></i></div>
                         <div>
                             <h1 class="text-2xl sm:text-3xl font-black text-slate-800">系統設定</h1>
-                            <p class="mt-1 text-sm font-semibold text-slate-500">管理本裝置權限、資料備份與系統連線</p>
+                            <p class="mt-1 text-sm font-semibold text-slate-500">管理資料備份與系統連線</p>
                         </div>
                     </div>
                     <button type="button" @click="closeSystemSettings()" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 shadow-sm hover:bg-slate-50 hover:text-blue-700 transition-colors">
@@ -6684,7 +6709,7 @@ html {
                         <button @click="activeTab = 'dashboard'; window.scrollTo({top:0, behavior:'smooth'})" class="flex-shrink-0 min-w-[70px] flex-1 py-2 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'dashboard' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">主控台</button>
                         <button @click="activeTab = 'report'; window.scrollTo({top:0, behavior:'smooth'})" class="flex-shrink-0 min-w-[70px] flex-1 py-2 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'report' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">深度報告</button>
                         <button @click="activeTab = 'withdraw'; window.scrollTo({top:0, behavior:'smooth'})" class="flex-shrink-0 min-w-[70px] flex-1 py-2 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'withdraw' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">動態提領</button>
-                        <button @click="handleSettingsNavClick()" data-settings-secret-trigger="sticky" class="flex-shrink-0 min-w-[70px] flex-1 py-2 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'settings' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">交易資料</button>
+                        <button @click="handleTradeDataNavClick()" class="flex-shrink-0 min-w-[70px] flex-1 py-2 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'settings' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">交易資料</button>
                     </div>
                 </div>
             </div>
@@ -6811,7 +6836,7 @@ html {
   <button @click="activeTab = 'dashboard'" class="flex-shrink-0 min-w-[70px] flex-1 py-3 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'dashboard' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">主控台</button>
   <button @click="activeTab = 'report'" class="flex-shrink-0 min-w-[70px] flex-1 py-3 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'report' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">深度報告</button>
   <button @click="activeTab = 'withdraw'" class="flex-shrink-0 min-w-[70px] flex-1 py-3 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'withdraw' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">動態提領</button>
-  <button id="settings-nav-secret-trigger" @click="handleSettingsNavClick()" class="flex-shrink-0 min-w-[70px] flex-1 py-3 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'settings' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">交易資料</button>
+  <button @click="handleTradeDataNavClick()" class="flex-shrink-0 min-w-[70px] flex-1 py-3 text-base sm:text-lg font-bold rounded-lg transition-all whitespace-nowrap" :class="activeTab === 'settings' ? 'bg-white text-blue-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'">交易資料</button>
 </div>
 </header>
 
@@ -7719,7 +7744,7 @@ html {
                             <div class="font-bold text-slate-800 tabular-nums break-words" x-text="transactionDisplayShares(txn)"></div>
                           </div>
                           <div class="min-w-0 text-right">
-                            <div class="text-xs text-slate-400 mb-1" x-text="txn.action === 'sync' ? '成本差額' : '成交總額'"></div>
+                            <div class="whitespace-nowrap text-[11px] leading-tight sm:text-xs tracking-tight text-slate-400 mb-1" x-text="txn.action === 'sync' ? '成本差額' : '成交總額'"></div>
                             <div class="font-black text-blue-700 tabular-nums break-words" x-text="transactionDisplayAmount(txn)"></div>
                           </div>
                           <div class="min-w-0 text-right">
